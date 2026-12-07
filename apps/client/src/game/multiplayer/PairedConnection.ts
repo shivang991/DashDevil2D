@@ -105,6 +105,7 @@ export interface PairedState {
 export interface ConnectionOptions {
   server: string;
   certificateHash?: number[];
+  trustedHosts?: string[];
   development?: boolean;
   diagnostic?: boolean;
 }
@@ -184,9 +185,11 @@ export class PairedConnection {
     if (
       options.certificateHash &&
       (!options.development ||
-        !["localhost", "127.0.0.1", "[::1]"].includes(new URL(options.server).hostname))
+        !["localhost", "127.0.0.1", "[::1]", ...(options.trustedHosts ?? [])].includes(
+          new URL(options.server).hostname,
+        ))
     )
-      throw new Error("Certificate fingerprints are development-only on loopback");
+      throw new Error("Certificate fingerprints require a trusted development host");
   }
   private storageKey() {
     return `dashdevil-seat:${this.options.server}`;
