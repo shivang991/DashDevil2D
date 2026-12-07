@@ -290,7 +290,7 @@ export function MultiplayerView({
         className={
           race
             ? "flex h-[min(100%,calc(min(560px,100vw_-_48px)*15/14_+_150px))] min-h-0 w-full max-w-[608px] flex-col gap-2 rounded-[24px] border border-neutral-700 p-[clamp(10px,2vw,22px)] has-[.multiplayer-debug]:h-[min(100%,calc(min(560px,100vw_-_48px)*15/14_+_270px))]"
-            : "flex w-full min-w-0 max-w-[640px] flex-col gap-5"
+            : `flex w-full min-w-0 flex-col ${inRoom ? "max-w-[640px] gap-4" : "max-w-[600px] gap-[clamp(18px,5vw,42px)]"}`
         }
       >
         {!race && (
@@ -306,7 +306,7 @@ export function MultiplayerView({
                 <ChevronLeft aria-hidden="true" />
               </button>
               {inRoom ? (
-                <h1 className="min-w-0 font-heading text-sm uppercase sm:text-lg">
+                <h1 className="min-w-0 text-[10px] uppercase tracking-[0.18em] text-neutral-300">
                   Multiplayer / Room Lobby
                 </h1>
               ) : (
@@ -340,7 +340,7 @@ export function MultiplayerView({
                   size="bare"
                   key={value}
                   type="button"
-                  className="mode-selector relative whitespace-normal min-h-[154px] scale-[0.86] rounded-[20px] border border-neutral-700 bg-neutral-900 px-3 py-5 font-heading text-[clamp(23px,4vw,32px)] leading-[1.2] font-light text-neutral-50 opacity-75 aria-pressed:scale-100 aria-pressed:border-neutral-400 aria-pressed:opacity-100 [@media(max-width:520px)]:min-h-[120px] [@media(max-width:520px)]:rounded-[16px] [@media(max-width:520px)]:px-2 [@media(max-width:520px)]:py-4 [@media(max-width:520px)]:text-[23px] [&_svg]:absolute [&_svg]:top-3 [&_svg]:right-3 [&_svg]:size-3 [&_svg]:text-neutral-400"
+                  className="mode-selector relative whitespace-normal min-h-[154px] rounded-[20px] border border-neutral-700 bg-neutral-900 px-3 py-5 font-heading text-[clamp(23px,4vw,32px)] leading-[1.2] font-light text-neutral-50 opacity-75 aria-pressed:border-neutral-400 aria-pressed:opacity-100 [@media(max-width:520px)]:min-h-[120px] [@media(max-width:520px)]:rounded-[16px] [@media(max-width:520px)]:px-2 [@media(max-width:520px)]:py-4 [@media(max-width:520px)]:text-[23px] [&_svg]:absolute [&_svg]:top-3 [&_svg]:right-3 [&_svg]:size-3 [&_svg]:text-neutral-400"
                   aria-label={modeName(value)}
                   aria-describedby={`multiplayer-mode-caption-${value}`}
                   aria-pressed={shownMode === value}
@@ -432,17 +432,17 @@ export function MultiplayerView({
             {!race && (
               <>
                 <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0 text-xs leading-4 text-neutral-400" role="status">
+                  <div className="min-w-0 text-[11px] leading-4 text-neutral-400" role="status">
                     <p data-testid="connection-state">{state?.status}</p>
-                    <p className="h-8">{state?.pending && `${state.pending}…`}</p>
+                    <p className="min-h-4">{state?.pending && `${state.pending}…`}</p>
                   </div>
-                  <div className="room-code-control w-36 shrink-0">
-                    <p className="text-right text-xs uppercase tracking-widest text-neutral-400">
+                  <div className="room-code-control grid shrink-0 grid-cols-[auto_1fr] items-center gap-x-2 sm:gap-x-3">
+                    <p className="text-right text-[9px] uppercase tracking-widest text-neutral-400">
                       Room code
                     </p>
-                    <div className="flex items-center justify-between border border-neutral-700 pl-4 font-heading tracking-widest [&_svg]:size-4">
+                    <div className="flex items-center justify-between border border-neutral-700 pl-2 sm:pl-3 font-heading tracking-widest [&_svg]:size-4">
                       <span
-                        className="select-all text-2xl"
+                        className="select-all text-xl"
                         data-testid="room-code"
                         aria-label="Room code"
                       >
@@ -462,7 +462,7 @@ export function MultiplayerView({
                       </button>
                     </div>
                     <p
-                      className="h-6 text-right text-[10px] leading-tight text-neutral-400"
+                      className="col-span-2 h-5 text-right text-[10px] leading-tight text-neutral-400"
                       role="status"
                     >
                       {copy}
