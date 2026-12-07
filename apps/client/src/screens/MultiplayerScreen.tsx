@@ -17,7 +17,6 @@ import {
 } from "@/game/multiplayer/PairedConnection";
 import { MultiplayerView } from "./MultiplayerView";
 import { RaceView } from "@/components/RaceView";
-import { chatAPI } from "@/transport/chat";
 import { connectionOptions } from "@/transport/account";
 
 export function MultiplayerScreen({
@@ -38,11 +37,10 @@ export function MultiplayerScreen({
     peer: intent?.challengePeer,
     key: `challenge:${location.key}`,
   };
-  const inviteStarted = useRef<string | undefined>(undefined);
   const admissionStarted = useRef<string | undefined>(undefined);
   const connection = useRef<PairedConnection | undefined>(undefined);
   const [client, setClient] = useState<PairedConnection>();
-  const [state, setState] = useState<PairedState>();
+  const [state, setState] = useState<PairedState & { admissionKey?: string }>();
   const [error, setError] = useState("");
   const [clock, setClock] = useState(0);
   const navigate = useNavigate();
@@ -68,7 +66,7 @@ export function MultiplayerScreen({
         const options = await connectionOptions();
         if (disposed) return;
         const client = new PairedConnection(options, (next) => {
-          setState(next);
+          setState({ ...next, admissionKey: admissionStarted.current });
         });
         connection.current = client;
         setClient(client);
@@ -105,25 +103,10 @@ export function MultiplayerScreen({
       void client.connect(AdmissionOperationResume);
   }, [client, invitationIntent.challenge, invitationIntent.peer, invitationIntent.key, mode]);
 
-  useEffect(() => {
-    if (
-      !invitationIntent.peer ||
-      inviteStarted.current === invitationIntent.key ||
-      state?.status !== "Connected" ||
-      !state.identity
-    )
-      return;
-    inviteStarted.current = invitationIntent.key;
-    void chatAPI
-      .invite(invitationIntent.peer, state.identity.roomId, invitationIntent.key)
-      .catch((failure) => {
-        setError(
-          failure instanceof Error
-            ? failure.message
-            : "Challenge failed. Retry from the conversation",
-        );
-      });
-  }, [invitationIntent.peer, invitationIntent.key, state]);
+  // A same-screen retry can still have the previous attempt's room error
+  // until connect publishes state for this navigation.
+  const startingChallenge =
+    invitationIntent.peer && !state?.room && state?.admissionKey !== invitationIntent.key;
 
   // Countdown cues precede RaceView playback at the synchronized race start.
   const countdownPlayer = useRef<GameAudio | undefined>(undefined);
@@ -162,7 +145,7 @@ export function MultiplayerScreen({
         onModeChange={(value) => void navigate(multiplayerPath(value), { flushSync: true })}
         playerName={playerName}
         playerAvatar={playerAvatar}
-        state={state}
+        state={startingChallenge ? undefined : state}
         error={error}
         clock={clock}
         actions={client}

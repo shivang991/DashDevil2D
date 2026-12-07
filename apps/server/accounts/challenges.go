@@ -20,9 +20,11 @@ type ChatChallenge struct {
 	Accepted  bool   `json:"-"`
 }
 
-func (s *Store) ChatChallenges(self, peer, after, through int64, watch []int64) ([]ChatChallenge, error) {
-	query := `SELECT c.message,c.run,c.room,c.epoch,c.expires,c.accepted,m.sender,m.recipient FROM chat_challenges c JOIN chat_messages m ON m.id=c.message WHERE ((m.sender=? AND m.recipient=?) OR (m.sender=? AND m.recipient=?)) AND ((m.id>? AND m.id<=?)`
-	args := []any{self, peer, peer, self, after, through}
+// ChatChallenges includes unexpired candidates beyond the page and watch list.
+// Only live room state can determine whether they are still pending.
+func (s *Store) ChatChallenges(self, peer, after, through, nowMillis int64, watch []int64) ([]ChatChallenge, error) {
+	query := `SELECT c.message,c.run,c.room,c.epoch,c.expires,c.accepted,m.sender,m.recipient FROM chat_challenges c JOIN chat_messages m ON m.id=c.message WHERE ((m.sender=? AND m.recipient=?) OR (m.sender=? AND m.recipient=?)) AND ((c.message>? AND c.message<=?) OR (c.accepted=0 AND c.expires>?)`
+	args := []any{self, peer, peer, self, after, through, nowMillis}
 	if len(watch) > 0 {
 		query += ` OR c.message IN (` + strings.TrimSuffix(strings.Repeat("?,", len(watch)), ",") + `)`
 		for _, id := range watch {

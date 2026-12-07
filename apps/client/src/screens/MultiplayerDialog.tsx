@@ -8,6 +8,7 @@ export function MultiplayerDialog({
   description,
   onDismiss,
   dismissOutside = false,
+  showDescription = false,
   modal = true,
   initialFocus,
   returnFocus,
@@ -19,6 +20,7 @@ export function MultiplayerDialog({
   description: string;
   onDismiss?: () => void;
   dismissOutside?: boolean;
+  showDescription?: boolean;
   modal?: boolean;
   initialFocus?: RefObject<HTMLButtonElement | null>;
   returnFocus: RefObject<HTMLElement | null>;
@@ -66,7 +68,11 @@ export function MultiplayerDialog({
         >
           {title}
         </Dialog.Title>
-        <Dialog.Description className="sr-only">{description}</Dialog.Description>
+        <Dialog.Description
+          className={showDescription ? "text-center text-base font-chat wrap-anywhere" : "sr-only"}
+        >
+          {description}
+        </Dialog.Description>
         {children}
       </Dialog.Content>
     </Dialog.Root>

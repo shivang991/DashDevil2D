@@ -16,7 +16,8 @@ import (
 	appserver "github.com/shivang991/DashDevil2D/apps/server/server"
 )
 
-func TestChallengeDeliveredOfflineAndRequiresExplicitAcceptance(t *testing.T) {
+func challengeLobby(t *testing.T) (*appserver.Server, *http.Client, *http.Client, float64, p.Admission) {
+	t.Helper()
 	_, s, host := accountFixture(t)
 	loginAccount(t, s, host, "Case_Admin", "a long password with spaces")
 	_, _, _ = accountRequest(t, s, host, "POST", "/admin/users", `{"username":"Challenge_Driver","password":"123456"}`, origin)
@@ -28,6 +29,59 @@ func TestChallengeDeliveredOfflineAndRequiresExplicitAcceptance(t *testing.T) {
 	_, value, _ := admitWithCode(t, s, host, p.AdmissionRequest{Operation: p.AdmissionOperationCreate, Version: p.ProtocolVersion}, origin)
 	admission := value.(p.Admission)
 	initializedPair(t, s, host.Transport.(*http.Transport).TLSClientConfig.RootCAs, admission, true)
+	return s, host, peer, peerID.(float64), admission
+}
+
+func TestChallengeConcurrentSends(t *testing.T) {
+	for _, scenario := range []string{"same direction", "reciprocal", "same key"} {
+		t.Run(scenario, func(t *testing.T) {
+			s, host, peer, peerID, _ := challengeLobby(t)
+			path := fmt.Sprintf("/chat/thread/%.0f", peerID)
+			second, target, key := host, path, "second"
+			if scenario == "reciprocal" {
+				_, state, _ := accountRequest(t, s, host, "POST", "/chat/sync", `{"activity":"Active"}`, origin)
+				second, target = peer, fmt.Sprintf("/chat/thread/%.0f", state["self"])
+				_, value, _ := admitWithCode(t, s, peer, p.AdmissionRequest{Operation: p.AdmissionOperationCreate, Version: p.ProtocolVersion}, origin)
+				initializedPair(t, s, host.Transport.(*http.Transport).TLSClientConfig.RootCAs, value.(p.Admission), true)
+			} else if scenario == "same key" {
+				key = "first"
+			}
+			type response struct {
+				status int
+				body   map[string]any
+			}
+			results := make(chan response, 2)
+			send := func(c *http.Client, thread, key string) {
+				var r response
+				defer func() { results <- r }()
+				r.status, r.body, _ = accountRequest(t, s, c, "POST", thread+"/challenge", fmt.Sprintf(`{"key":%q}`, key), origin)
+			}
+			go send(host, path, "first")
+			go send(second, target, key)
+			a, b := <-results, <-results
+			if b.status == 200 {
+				a, b = b, a
+			}
+			if a.status != 200 {
+				t.Fatalf("missing winner: %v %v", a, b)
+			}
+			if scenario == "same key" {
+				if b.status != 200 || b.body["id"] != a.body["id"] {
+					t.Fatalf("replay: %v %v", a, b)
+				}
+			} else if b.status != 409 || b.body["error"] != "A challenge is already pending." {
+				t.Fatalf("expected conflict: %v %v", a, b)
+			}
+			_, thread, _ := accountRequest(t, s, host, "GET", path, "", origin)
+			if len(thread["messages"].([]any)) != 1 || len(thread["challenges"].([]any)) != 1 {
+				t.Fatalf("thread: %v", thread)
+			}
+		})
+	}
+}
+
+func TestChallengeDeliveredOfflineAndRequiresExplicitAcceptance(t *testing.T) {
+	s, host, peer, peerID, admission := challengeLobby(t)
 	status, invitation, _ := accountRequest(t, s, host, "POST", fmt.Sprintf("/chat/thread/%.0f/challenge", peerID), `{"roomID":0,"key":"challenge-one"}`, origin)
 	if status != 200 {
 		t.Fatalf("invite: %d %v", status, invitation)
@@ -41,6 +95,16 @@ func TestChallengeDeliveredOfflineAndRequiresExplicitAcceptance(t *testing.T) {
 	challenge := thread["challenges"].([]any)[0].(map[string]any)
 	if challenge["status"] != "Pending" {
 		t.Fatalf("invitation: %v", challenge)
+	}
+	_, delta, _ := accountRequest(t, s, peer, "GET", fmt.Sprintf("/chat/thread/%.0f?after=%.0f", sender, challenge["id"]), "", origin)
+	if delta["pendingChallengeExpiresAt"] != challenge["expiresAt"] || len(delta["challenges"].([]any)) != 0 {
+		t.Fatalf("pending outside page: %v", delta)
+	}
+	accountRequest(t, s, host, "POST", "/admin/users", `{"username":"Other_Driver","password":"123456"}`, origin)
+	_, people, _ := accountRequest(t, s, host, "GET", "/chat/search?q=Other_Driver", "", origin)
+	otherID := people["users"].([]any)[0].(map[string]any)["id"]
+	if code, body, _ := accountRequest(t, s, host, "POST", fmt.Sprintf("/chat/thread/%.0f/challenge", otherID), `{"key":"other-driver"}`, origin); code != 200 {
+		t.Fatalf("independent conversation: %d %v", code, body)
 	}
 	// Merely receiving/reading the invitation leaves the recipient outside the room.
 	_, state, _ = accountRequest(t, s, peer, "POST", "/chat/sync", `{"activity":"Active"}`, origin)
@@ -61,10 +125,21 @@ func TestChallengeDeliveredOfflineAndRequiresExplicitAcceptance(t *testing.T) {
 		t.Fatalf("retry after acceptance: %d %v", status, retry)
 	}
 	_, updates, _ := accountRequest(t, s, host, "GET", fmt.Sprintf("/chat/thread/%.0f?after=%.0f&watch=%.0f", peerID, invitation["id"], invitation["id"]), "", origin)
-	if len(updates["messages"].([]any)) != 0 || updates["challenges"].([]any)[0].(map[string]any)["status"] != "Accepted" {
+	if updates["pendingChallengeExpiresAt"] != float64(0) || len(updates["messages"].([]any)) != 0 || updates["challenges"].([]any)[0].(map[string]any)["status"] != "Accepted" {
 		t.Fatalf("terminal update: %v", updates)
 	}
+	challengeAgain(t, s, host, peerID)
+}
 
+func challengeAgain(t *testing.T, s *appserver.Server, host *http.Client, peerID float64) {
+	t.Helper()
+	_, value, _ := admitWithCode(t, s, host, p.AdmissionRequest{Operation: p.AdmissionOperationCreate, Version: p.ProtocolVersion}, origin)
+	a := value.(p.Admission)
+	initializedPair(t, s, host.Transport.(*http.Transport).TLSClientConfig.RootCAs, a, true)
+	status, body, _ := accountRequest(t, s, host, "POST", fmt.Sprintf("/chat/thread/%.0f/challenge", peerID), fmt.Sprintf(`{"key":"new-challenge","roomID":%d}`, a.Identity.RoomId), origin)
+	if status != 200 {
+		t.Fatalf("new challenge: %d %v", status, body)
+	}
 }
 
 func acceptChallenge(t *testing.T, s *appserver.Server, c *http.Client, id int64) (int, any) {
@@ -126,7 +201,11 @@ func TestChallengeAdmissionEligibility(t *testing.T) {
 			expected := "Unavailable"
 			switch scenario {
 			case "expired":
-				advance(5 * time.Minute)
+				advance(5*time.Minute - time.Millisecond)
+				if status, body, _ := accountRequest(t, s, host, "POST", fmt.Sprintf("/chat/thread/%.0f/challenge", peerID), `{"key":"just-before-expiry"}`, origin); status != 409 || body["error"] != "A challenge is already pending." {
+					t.Fatalf("before expiry: %d %v", status, body)
+				}
+				advance(time.Millisecond)
 				expected = "Expired"
 			case "full":
 				admit(t, s, host, p.AdmissionRequest{Operation: p.AdmissionOperationJoin, Version: p.ProtocolVersion, Code: code}, origin)
@@ -191,8 +270,11 @@ func TestChallengeAdmissionEligibility(t *testing.T) {
 			}
 			_, thread, _ := accountRequest(t, s, host, "GET", fmt.Sprintf("/chat/thread/%.0f", peerID), "", origin)
 			invitation := thread["challenges"].([]any)[0].(map[string]any)
-			if invitation["status"] != expected {
+			if thread["serverNow"] != float64(now().UnixMilli()) || invitation["status"] != expected {
 				t.Fatalf("offline status: %v", invitation)
+			}
+			if scenario == "expired" || scenario == "closed" {
+				challengeAgain(t, s, host, peerID.(float64))
 			}
 		})
 	}
