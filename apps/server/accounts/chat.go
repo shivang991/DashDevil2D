@@ -16,6 +16,7 @@ func (s *Store) initChat() error {
  CREATE TRIGGER IF NOT EXISTS chat_account_created AFTER INSERT ON accounts BEGIN INSERT INTO chat_people(account_id) VALUES(NEW.id); END;
  CREATE TABLE IF NOT EXISTS chat_messages(id INTEGER PRIMARY KEY AUTOINCREMENT,sender INTEGER NOT NULL REFERENCES chat_people(id),recipient INTEGER NOT NULL REFERENCES chat_people(id),text TEXT NOT NULL,request_key TEXT NOT NULL,created_at INTEGER NOT NULL,UNIQUE(sender,request_key));
  CREATE TABLE IF NOT EXISTS chat_challenges(message INTEGER PRIMARY KEY REFERENCES chat_messages(id),run TEXT NOT NULL,room INTEGER NOT NULL,epoch INTEGER NOT NULL,expires INTEGER NOT NULL,accepted INTEGER NOT NULL DEFAULT 0);
+ CREATE INDEX IF NOT EXISTS chat_invite_expiry ON chat_challenges(expires) WHERE accepted=0;
  CREATE INDEX IF NOT EXISTS chat_pair ON chat_messages(sender,recipient,id);
  CREATE INDEX IF NOT EXISTS chat_recipient ON chat_messages(recipient,id);
  CREATE TABLE IF NOT EXISTS chat_reads(reader INTEGER NOT NULL REFERENCES chat_people(id),peer INTEGER NOT NULL REFERENCES chat_people(id),through INTEGER NOT NULL,PRIMARY KEY(reader,peer));

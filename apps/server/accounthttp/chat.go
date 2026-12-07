@@ -122,14 +122,11 @@ func (s *Server) chatRoutes() {
 		if len(messages) > 0 {
 			through = messages[len(messages)-1].ID
 		}
-		challenges, err := s.config.Accounts.ChatChallenges(c.Locals("chatSelf").(int64), peer, after, through, watch)
+		challenges, pendingUntil, err := s.threadChallenges(c.Locals("chatSelf").(int64), peer, after, through, watch)
 		if err != nil {
 			return accountError(c, 503, "Invitations unavailable. Retry")
 		}
-		for i := range challenges {
-			challenges[i].Status = s.multiplayer.InvitationStatus(invitation(challenges[i]))
-		}
-		return c.JSON(fiber.Map{"messages": messages, "challenges": challenges})
+		return c.JSON(fiber.Map{"messages": messages, "challenges": challenges, "pendingChallengeExpiresAt": pendingUntil})
 	})
 	s.app.Post("/api/account/chat/thread/:peer", func(c *fiber.Ctx) error {
 		peer, err := strconv.ParseInt(c.Params("peer"), 10, 64)
