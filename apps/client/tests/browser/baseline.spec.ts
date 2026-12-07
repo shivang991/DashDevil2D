@@ -48,7 +48,7 @@ const audioCaptureScript = `
       return Array.from(new Uint8Array(await new Blob(chunks).arrayBuffer()));
     };
   `;
-test("public app: five-second start, actual canvas, keyboard pause and mute", async ({
+test("public app: five-second start, actual canvas, keyboard pause and hidden controls", async ({
   page,
   browser,
   evidence,
@@ -107,13 +107,12 @@ test("public app: five-second start, actual canvas, keyboard pause and mute", as
   await expect(page.getByRole("region", { name: "Game paused", exact: true })).toBeVisible();
   await page.clock.runFor(5000);
   await expect(page.getByRole("region", { name: "Game paused", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Mute sound" }).click();
-  await expect(page.getByRole("button", { name: "Enable sound" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Mute sound" })).toHaveCount(0);
   await page.reload();
   await expect(page).toHaveURL(/\/long-drive$/);
   await page.clock.runFor(5100);
   await page.getByRole("button", { name: "Pause", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Enable sound" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Enable sound" })).toHaveCount(0);
 });
 
 test("record real-time public presentation for later human comparison", async ({
@@ -289,31 +288,16 @@ test("session focus lifecycle: away countdown freezes and active blur requires f
   await page.keyboard.up("w");
 });
 
-test("native sound control keeps Space behavior and clears held movement", async ({ page }) => {
-  await page.clock.install({ time: new Date("2026-10-14T19:00:00Z") });
-  await page.clock.pauseAt(new Date("2026-10-14T19:00:01Z"));
+test("menu sound control responds to Space without creating a gameplay tab stop", async ({
+  page,
+}) => {
   await page.goto("http://127.0.0.1:4173");
-  await page.getByText("Long Drive", { exact: true }).click();
-  await expect(page.locator("canvas")).toBeFocused();
-  await page.clock.runFor(5100);
-  await page.keyboard.down("w");
-  await page.clock.runFor(20);
-  await page.getByRole("button", { name: "Pause", exact: true }).click();
   await page.getByRole("button", { name: "Mute sound" }).focus();
   await page.keyboard.press("Space");
-  await page.clock.runFor(20);
-  await expect(page.getByRole("button", { name: "Enable sound" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Game paused", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Resume Game", exact: true }).click();
-  await expect(page.locator("canvas")).toHaveAttribute("aria-description", "Cruising");
-  await page.locator("canvas").click();
-  await page.keyboard.down("w");
-  await page.clock.runFor(20);
-  await expect(page.locator("canvas")).toHaveAttribute("aria-description", "Cruising");
-  await page.keyboard.up("w");
-  await page.keyboard.down("w");
-  await page.clock.runFor(20);
-  await expect(page.locator("canvas")).toHaveAttribute("aria-description", "Accelerating");
+  await expect(page.getByRole("button", { name: "Enable sound" })).toBeFocused();
+  await page.getByRole("button", { name: /Long Drive/ }).click();
+  await expect(page.getByRole("button", { name: "Enable sound" })).toHaveCount(0);
+  await expect(page.locator("canvas")).toBeFocused();
 });
 
 test("early Enter is discarded; restart and menu-return use fresh three-second countdowns", async ({

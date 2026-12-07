@@ -268,9 +268,9 @@ test("readiness stays pending until its own command reply despite a room-state b
   await page.getByRole("button", { name: "Ready", exact: true }).click();
   await expect.poll(() => Boolean(waitingReply)).toBe(true);
   await expect(page.getByText("Confirming readiness…", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Cancel ready", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Cancel Ready", exact: true })).toBeDisabled();
   waitingReply!();
-  await expect(page.getByRole("button", { name: "Cancel ready", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Cancel Ready", exact: true })).toBeEnabled();
 });
 
 test("room recovery corrects URL; Back cancel retains seat and confirm explicitly leaves", async ({

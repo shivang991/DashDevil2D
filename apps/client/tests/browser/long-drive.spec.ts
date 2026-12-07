@@ -24,11 +24,6 @@ for (const viewport of [
       expect(await title.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
         true,
       );
-      expect(
-        await page
-          .locator('img[src$="long-drive-logo.png"]')
-          .evaluate((img) => (img as HTMLImageElement).naturalWidth),
-      ).toBeGreaterThan(0);
       await page.clock.runFor(5100);
       await expect(pause).toBeEnabled();
       const dimensions = await canvas.evaluate((element) => {
@@ -43,12 +38,8 @@ for (const viewport of [
       const menu = page.getByRole("region", { name: "Game paused", exact: true });
       await expect(menu).toBeVisible();
       await expect(menu.getByRole("button")).toHaveText(["Resume Game"]);
-      const sound = page.getByRole("button", { name: "Mute sound", exact: true });
-      await sound.click();
-      await expect(page.getByRole("button", { name: "Enable sound", exact: true })).toHaveAttribute(
-        "aria-pressed",
-        "false",
-      );
+      await expect(page.getByRole("button", { name: "Mute sound", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Open chat", exact: true })).toHaveCount(0);
       await expect(menu).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath("paused.png") });
       await page.getByRole("button", { name: "Play", exact: true }).click();
@@ -79,6 +70,7 @@ test("game over exposes restart and disables pause", async ({ page }) => {
   await page.clock.runFor(20000);
   const result = page.getByRole("region", { name: "Game over", exact: true });
   await expect(result).toBeVisible();
+  await expect(page.getByRole("banner", { name: "App controls" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeDisabled();
   await expect(result.getByRole("button")).toHaveText(["Restart Game"]);
   await result.getByRole("button", { name: "Restart Game", exact: true }).click();

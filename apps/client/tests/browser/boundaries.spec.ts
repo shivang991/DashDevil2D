@@ -55,8 +55,8 @@ test("idle warning, explicit expiry failure, fresh room, reserved host and expir
     await expect(pages[1].getByRole("button", { name: "Road Rage", exact: true })).toBeDisabled();
     // A real readiness change resets the 2s idle window, allowing grace to expire first.
     await pages[1].getByRole("button", { name: "Ready", exact: true }).click();
-    await expect(pages[1].getByRole("button", { name: "Cancel ready", exact: true })).toBeVisible();
-    await pages[1].getByRole("button", { name: "Cancel ready", exact: true }).click();
+    await expect(pages[1].getByRole("button", { name: "Cancel Ready", exact: true })).toBeVisible();
+    await pages[1].getByRole("button", { name: "Cancel Ready", exact: true }).click();
     await expect(pages[1].getByRole("button", { name: "Road Rage", exact: true })).toBeEnabled({
       timeout: 4000,
     });

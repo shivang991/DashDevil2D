@@ -72,9 +72,6 @@ export function ProfileDialog({
       )}
       <DialogContent
         title={passwordMode ? "Change password" : "Profile"}
-        description={
-          passwordMode ? "Change your account password." : "Manage your avatar and password."
-        }
         closeDisabled={busy}
         onCloseAutoFocus={onCloseAutoFocus}
         onEscapeKeyDown={(event) => {

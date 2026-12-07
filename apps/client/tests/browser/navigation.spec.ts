@@ -79,10 +79,9 @@ test.describe("mobile navigation", () => {
 test("browser Back restores the saved sound setting on menu", async ({ page }) => {
   await page.clock.install();
   await page.goto(origin);
+  await page.getByRole("button", { name: "Mute sound", exact: true }).click();
   await page.getByRole("button", { name: /Long Drive/ }).click();
   await page.clock.runFor(5100);
-  await page.getByRole("button", { name: "Pause", exact: true }).click();
-  await page.getByRole("button", { name: "Mute sound", exact: true }).click();
   await page.goBack();
   await page.getByRole("button", { name: "End run", exact: true }).click();
   await expect(page.getByRole("button", { name: "Enable sound", exact: true })).toBeVisible();

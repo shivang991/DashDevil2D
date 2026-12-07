@@ -3,6 +3,7 @@ import { InlineFeedback } from "./ui/inline-feedback";
 import {
   createContext,
   useContext,
+  useCallback,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -10,6 +11,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router";
 import { ChevronLeft, MessageCircle, X } from "lucide-react";
 import { MultiplayerDialog } from "@/screens/MultiplayerDialog";
@@ -36,17 +38,30 @@ interface ChatBoundary {
   locationKey: string;
   visible: boolean;
   playing: boolean;
+  gameplay?: boolean;
   roomID?: number;
   pending?: boolean;
   admissionFailure?: string;
 }
 const Visibility = createContext<
-  { locationKey: string; report: (value: ChatBoundary) => void } | undefined
+  | {
+      locationKey: string;
+      report: (value: ChatBoundary) => void;
+      setMultiplayerControls: (target: HTMLSpanElement | null) => void;
+    }
+  | undefined
 >(undefined);
-/** Report the actual rendered result boundary, including the frozen final scene. */
+export function MultiplayerChatControl() {
+  const setTarget = useContext(Visibility)?.setMultiplayerControls;
+  const attach = useCallback((target: HTMLSpanElement | null) => setTarget?.(target), [setTarget]);
+  return setTarget && <span ref={attach} />;
+}
+
+/** Report the rendered boundary, including countdown and results. */
 export function ChatVisibility({
   visible,
   playing,
+  gameplay,
   roomID,
   pending,
   admissionFailure,
@@ -55,47 +70,68 @@ export function ChatVisibility({
   const report = context?.report;
   const locationKey = context?.locationKey ?? "";
   useLayoutEffect(() => {
-    report?.({ locationKey, visible, playing, roomID, pending, admissionFailure });
-  }, [report, locationKey, visible, playing, roomID, pending, admissionFailure]);
+    report?.({ locationKey, visible, playing, gameplay, roomID, pending, admissionFailure });
+  }, [report, locationKey, visible, playing, gameplay, roomID, pending, admissionFailure]);
   return null;
 }
 export function ChatShell({ account, children }: { account?: Account; children: ReactNode }) {
   const { pathname, key: locationKey } = useLocation();
   const [boundary, setBoundary] = useState<ChatBoundary>();
-  const game = pathname === "/long-drive" || pathname.startsWith("/multiplayer/");
-  const visible = game
-    ? boundary?.locationKey === locationKey && boundary.visible
-    : pathname != "/login";
-  const playing = game && (boundary?.locationKey !== locationKey || boundary.playing);
+  const [globalControls, setGlobalControls] = useState<HTMLSpanElement | null>(null);
+  const [multiplayerControls, setMultiplayerControls] = useState<HTMLSpanElement | null>(null);
+  const longDrive = pathname === "/long-drive" && !account?.mustChangePassword;
+  const multiplayer = Boolean(
+    account && !account.mustChangePassword && pathname.startsWith("/multiplayer/"),
+  );
+  const currentBoundary = boundary?.locationKey === locationKey ? boundary : undefined;
+  const gameplay = longDrive || Boolean(multiplayer && currentBoundary?.gameplay);
+  const showGlobalHeader = !longDrive && !multiplayer;
+  const playing = (longDrive || multiplayer) && (currentBoundary?.playing ?? true);
+  const visible = multiplayer
+    ? Boolean(currentBoundary?.visible)
+    : !longDrive && pathname !== "/login";
+  const target = multiplayer ? multiplayerControls : showGlobalHeader ? globalControls : null;
   return (
-    <Visibility.Provider value={{ locationKey, report: setBoundary }}>
-      <div className="app-shell">
+    <Visibility.Provider value={{ locationKey, report: setBoundary, setMultiplayerControls }}>
+      <div
+        className="app-shell"
+        data-global-header={showGlobalHeader}
+        data-multiplayer={multiplayer}
+      >
         <div className="app-content">{children}</div>
-        <AppHeader>
-          {account && !account.mustChangePassword ? (
-            <ChatPanel
-              key={account.id}
-              account={account}
-              visible={Boolean(visible)}
-              playing={playing}
-              pending={boundary?.locationKey === locationKey && boundary.pending}
-              admissionFailure={
-                boundary?.locationKey === locationKey ? boundary.admissionFailure : undefined
-              }
-              roomID={boundary?.locationKey === locationKey ? boundary.roomID : undefined}
-            />
-          ) : (
+        {showGlobalHeader && (
+          <AppHeader>
+            <span ref={setGlobalControls} />
+          </AppHeader>
+        )}
+        {account && !account.mustChangePassword ? (
+          <ChatPanel
+            key={account.id}
+            account={account}
+            target={target}
+            visible={visible}
+            playing={playing}
+            gameplay={gameplay}
+            pending={currentBoundary?.pending}
+            admissionFailure={currentBoundary?.admissionFailure}
+            roomID={currentBoundary?.roomID}
+          />
+        ) : (
+          target &&
+          createPortal(
             <span title="Sign in to use chat">
               <button type="button" className="header-icon-button" aria-label="Open chat" disabled>
                 <MessageCircle size={20} aria-hidden="true" />
               </button>
-            </span>
-          )}
-        </AppHeader>
+            </span>,
+            target,
+          )
+        )}
       </div>
     </Visibility.Provider>
   );
 }
+
 export function Presence({ value }: { value: ChatPerson["presence"] }) {
   return (
     <span
@@ -114,8 +150,10 @@ function preference(id: number) {
 }
 function ChatPanel({
   account,
+  target,
   visible,
   playing,
+  gameplay,
   roomID,
   pending: admissionPending,
   admissionFailure,
@@ -123,8 +161,10 @@ function ChatPanel({
   pending?: boolean;
   admissionFailure?: string;
   account: Account;
+  target: HTMLSpanElement | null;
   visible: boolean;
   playing: boolean;
+  gameplay: boolean;
   roomID?: number;
 }) {
   const navigate = useNavigate();
@@ -142,6 +182,15 @@ function ChatPanel({
   const creating = createOffer === "creating";
   const inviteKey = useRef<string | undefined>(undefined);
   const [expanded, setExpanded] = useState(() => preference(account.id));
+  if (gameplay && expanded) setExpanded(false);
+  useLayoutEffect(() => {
+    if (!gameplay) return;
+    try {
+      localStorage.setItem(`dashdevil-chat:${account.id}`, "closed");
+    } catch {
+      /* optional storage */
+    }
+  }, [account.id, gameplay]);
   const [snapshot, setSnapshot] = useState<ChatSnapshot>();
   const [peer, setPeer] = useState<ChatPerson>();
   const [query, setQuery] = useState("");
@@ -472,27 +521,31 @@ function ChatPanel({
     : "Chat unavailable on this page";
   return (
     <>
-      <span title={visible ? (expanded ? "Close chat" : "Open chat") : unavailableReason}>
-        <button
-          type="button"
-          className="header-icon-button"
-          aria-label={visible && expanded ? "Hide chat" : "Open chat"}
-          aria-expanded={visible && expanded}
-          disabled={!visible}
-          onClick={() => toggle(!expanded)}
-        >
-          <MessageCircle size={20} aria-hidden="true" />
-          {snapshot && snapshot.unread > 0 && (
-            <span className="header-chat-badge">
-              {snapshot.unread > 99 ? "99+" : snapshot.unread}
-              <span className="sr-only"> unread</span>
-            </span>
-          )}
-        </button>
-      </span>
+      {target &&
+        createPortal(
+          <span title={visible ? (expanded ? "Close chat" : "Open chat") : unavailableReason}>
+            <button
+              type="button"
+              className="header-icon-button"
+              aria-label={visible && expanded ? "Hide chat" : "Open chat"}
+              aria-expanded={visible && expanded}
+              disabled={!visible}
+              onClick={() => toggle(!expanded)}
+            >
+              <MessageCircle size={20} aria-hidden="true" />
+              {snapshot && snapshot.unread > 0 && (
+                <span className="header-chat-badge">
+                  {snapshot.unread > 99 ? "99+" : snapshot.unread}
+                  <span className="sr-only"> unread</span>
+                </span>
+              )}
+            </button>
+          </span>,
+          target,
+        )}
       {visible && expanded && (
         <aside
-          className="chat-panel fixed right-4 z-60 border border-neutral-600 bg-neutral-900 text-[13px] text-neutral-50 top-[calc(var(--app-header-height,0px)_+_16px)] bottom-4 flex w-[380px] flex-col overflow-hidden rounded-[12px] shadow-[0_16px_48px_#0008] [@media(max-width:600px)]:inset-x-0 [@media(max-width:600px)]:bottom-0 [@media(max-width:600px)]:top-[var(--app-header-height,0px)] [@media(max-width:600px)]:w-full [@media(max-width:600px)]:rounded-none [@media(max-width:600px)]:border-0"
+          className="chat-panel fixed right-4 z-60 border border-neutral-600 bg-neutral-900 text-[13px] text-neutral-50 top-[calc(var(--chat-header-offset,0px)_+_16px)] bottom-4 flex w-[380px] flex-col overflow-hidden rounded-[12px] shadow-[0_16px_48px_#0008] [@media(max-width:600px)]:inset-x-0 [@media(max-width:600px)]:bottom-0 [@media(max-width:600px)]:top-[var(--chat-header-offset,0px)] [@media(max-width:600px)]:w-full [@media(max-width:600px)]:rounded-none [@media(max-width:600px)]:border-0"
           aria-label="Chat"
           onKeyDown={(event) => {
             event.stopPropagation();

@@ -134,7 +134,6 @@ export function AdminScreen({
             <h1>
               Users <span className="admin-count">{loaded ? users.length : "—"}</span>
             </h1>
-            <p>Manage driver accounts and access.</p>
           </div>
           <button
             className="admin-button admin-primary"

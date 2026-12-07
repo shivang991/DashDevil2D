@@ -22,7 +22,8 @@ type DialogContentProps = Pick<
   "onOpenAutoFocus" | "onCloseAutoFocus" | "onEscapeKeyDown" | "onInteractOutside"
 > & {
   title: string;
-  description: string;
+  description?: string;
+  outlinedClose?: boolean;
   closeDisabled?: boolean;
   children: React.ReactNode;
 };
@@ -30,6 +31,7 @@ type DialogContentProps = Pick<
 export function DialogContent({
   title,
   description,
+  outlinedClose,
   closeDisabled,
   children,
   ...hooks
@@ -43,6 +45,7 @@ export function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         {...hooks}
+        {...(!description && { "aria-describedby": undefined })}
         className="fixed left-1/2 top-1/2 z-50 flex max-h-[90dvh] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 flex-col gap-5 overflow-hidden rounded-xl border border-neutral-600 bg-neutral-950 p-6 text-white outline-none"
       >
         <div className="flex min-h-0 flex-col gap-5 overflow-y-auto [&>*]:shrink-0">
@@ -53,12 +56,14 @@ export function DialogContent({
             >
               {title}
             </DialogPrimitive.Title>
-            <DialogPrimitive.Description
-              data-slot="dialog-description"
-              className="text-center text-sm text-neutral-400"
-            >
-              {description}
-            </DialogPrimitive.Description>
+            {description && (
+              <DialogPrimitive.Description
+                data-slot="dialog-description"
+                className="text-center text-sm text-neutral-400"
+              >
+                {description}
+              </DialogPrimitive.Description>
+            )}
           </div>
           {children}
         </div>
@@ -67,7 +72,11 @@ export function DialogContent({
             type="button"
             variant="multiplayer"
             disabled={closeDisabled}
-            className="border-transparent bg-transparent text-neutral-400"
+            className={
+              outlinedClose
+                ? "race-history-close"
+                : "border-transparent bg-transparent text-neutral-400"
+            }
           >
             Close
           </Button>

@@ -104,6 +104,22 @@ export const CountdownCancelled: Story = {
   },
 };
 export const ReadyToStart: Story = { args: { state: lobby } };
+export const RoadRageLobby: Story = {
+  args: {
+    mode: ModeRoadRage,
+    state: {
+      ...lobby,
+      room: {
+        ...room,
+        mode: ModeRoadRage,
+        seats: [
+          { ...room.seats[0], name: "Host_With_A_Very_Long_Username" },
+          { ...room.seats[1], name: "Guest_With_A_Very_Long_Username" },
+        ],
+      },
+    },
+  },
+};
 export const WaitingForPlayer: Story = {
   args: {
     state: {

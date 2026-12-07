@@ -60,20 +60,25 @@ for (const viewport of [
       expect(panelBounds.x + panelBounds.width).toBeLessThanOrEqual(viewport.width);
       await header.getByRole("button", { name: "Hide chat" }).click();
       await expect(panel).toHaveCount(0);
-      for (const path of [
-        "/login",
-        "/admin",
-        "/multiplayer/drag-race",
-        "/multiplayer/road-rage",
-        "/long-drive",
-      ]) {
+      for (const path of ["/login", "/admin"]) {
         await page.goto(`${origin}${path}`);
         await expect(header).toBeVisible();
         await expect(header.getByRole("button", { name: "Enable sound" })).toBeVisible();
       }
-      await expect(header.getByRole("button", { name: "Open chat" })).toBeDisabled();
+      for (const path of ["/multiplayer/drag-race", "/multiplayer/road-rage"]) {
+        await page.goto(`${origin}${path}`);
+        await expect(header).toHaveCount(0);
+        const localControls = page.getByRole("group", { name: "App controls" });
+        await expect(localControls.getByRole("button", { name: "Enable sound" })).toBeVisible();
+        await expect(localControls.getByRole("button", { name: "Open chat" })).toBeEnabled();
+        await expect(page.getByText("Driver", { exact: true })).toBeVisible();
+      }
+      await page.goto(`${origin}/long-drive`);
+      await expect(header).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Enable sound" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Open chat" })).toHaveCount(0);
       const canvasBounds = (await page.locator("canvas").boundingBox())!;
-      expect(canvasBounds.y).toBeGreaterThanOrEqual(48);
+      expect(canvasBounds.y).toBeGreaterThanOrEqual(0);
       expect(canvasBounds.y + canvasBounds.height).toBeLessThanOrEqual(viewport.height);
     } finally {
       await context.close();
@@ -86,4 +91,22 @@ test("guest header keeps disabled chat visible", async ({ page }) => {
   await expect(
     page.getByRole("banner", { name: "App controls" }).getByRole("button", { name: "Open chat" }),
   ).toBeDisabled();
+});
+
+test("temporary-password screen keeps its controls on a gameplay URL", async ({ page }) => {
+  await page.route("**/__transport-config", (route) => route.fulfill({ json: { server: origin } }));
+  await page.route("**/api/account", (route) =>
+    route.fulfill({
+      json: {
+        id: 1,
+        username: "Driver",
+        mustChangePassword: true,
+        expires: "2099-01-01",
+      },
+    }),
+  );
+  await page.goto(`${origin}/long-drive`);
+  const header = page.getByRole("banner", { name: "App controls" });
+  await expect(header.getByRole("button", { name: "Mute sound" })).toBeEnabled();
+  await expect(header.getByRole("button", { name: "Open chat" })).toBeDisabled();
 });

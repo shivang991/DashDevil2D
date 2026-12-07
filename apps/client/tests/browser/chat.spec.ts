@@ -77,7 +77,7 @@ test("persistent DMs, unread, responsive panel and Long Drive visibility", async
     const panel = page.getByRole("complementary", { name: "Chat" });
     await expect(panel).toBeVisible();
     expect((await panel.boundingBox())!.width).toBe(390);
-    await page.screenshot({ path: "/private/tmp/issue67-chat-mobile.png" });
+    await page.screenshot({ path: info.outputPath("issue67-chat-mobile.png") });
     await info.attach("chat-mobile", { body: await page.screenshot(), contentType: "image/png" });
     await page.getByRole("button", { name: "Close chat" }).click();
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -109,9 +109,9 @@ test("persistent DMs, unread, responsive panel and Long Drive visibility", async
     expect(invitations).toBe(0);
     await challenge.click();
     await expect(dialog).toBeVisible();
-    await page.screenshot({ path: "/private/tmp/104-desktop.png" });
+    await page.screenshot({ path: info.outputPath("104-desktop.png") });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.screenshot({ path: "/private/tmp/104-mobile.png" });
+    await page.screenshot({ path: info.outputPath("104-mobile.png") });
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.evaluate(async () => {
       const { server } = await (await fetch("/__transport-config")).json();
@@ -179,13 +179,16 @@ test("persistent DMs, unread, responsive panel and Long Drive visibility", async
     await page.getByRole("button", { name: "Back to conversations" }).click();
     await expect(panel.getByRole("heading", { name: "Lobby opponent" })).toBeVisible();
     await info.attach("chat-desktop", { body: await page.screenshot(), contentType: "image/png" });
-    await page.screenshot({ path: "/private/tmp/issue67-chat-desktop.png" });
+    await page.screenshot({ path: info.outputPath("issue67-chat-desktop.png") });
+    await panel.getByRole("button", { name: /Open conversation with Chat_Opponent/ }).click();
+    await panel.getByLabel("Message", { exact: true }).fill("Keep this draft");
+    await page.getByRole("button", { name: "Mute sound" }).click();
     await page.getByRole("button", { name: "Ready", exact: true }).click();
     await peer.getByRole("button", { name: "Ready", exact: true }).click();
     await page.getByRole("button", { name: "Start round" }).click();
     await expect(page.getByTestId("countdown")).toBeVisible();
     await expect(panel).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /Open chat/ })).toBeDisabled();
+    await expect(page.getByRole("button", { name: /Open chat/ })).toHaveCount(0);
     await expect(page.getByTestId("countdown")).toHaveCount(0);
     await page.keyboard.press("Escape");
     const menu = page.getByRole("dialog", { name: "Race menu" });
@@ -218,12 +221,19 @@ test("persistent DMs, unread, responsive panel and Long Drive visibility", async
     // Frozen final scene precedes the result boundary.
     await expect(panel).toHaveCount(0);
     await expect(page.getByRole("dialog", { name: "Round Over", exact: true })).toBeVisible();
-    await expect(panel).toBeVisible();
-    await panel.getByRole("button", { name: /Open conversation with Chat_Opponent/ }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Open chat|Enable sound/ })).toHaveCount(0);
+    await page.getByRole("button", { name: "Return to Lobby" }).click();
+    await expect(page.getByRole("button", { name: "Enable sound" })).toBeVisible();
+    await expect(panel).toHaveCount(0);
+    const openChat = page.getByRole("button", { name: /Open chat/ });
+    await expect(openChat).toContainText("1");
+    await openChat.click();
+    await expect(panel.getByLabel("Message", { exact: true })).toHaveValue("Keep this draft");
     await expect(panel.getByText("Delivered during gameplay", { exact: true })).toBeVisible();
-    await panel.getByLabel("Message", { exact: true }).fill("Chat works on results");
+    await panel.getByLabel("Message", { exact: true }).fill("Chat works back in the lobby");
     await panel.getByLabel("Message", { exact: true }).press("Enter");
-    await expect(panel.getByText("Chat works on results", { exact: true })).toBeVisible();
+    await expect(panel.getByText("Chat works back in the lobby", { exact: true })).toBeVisible();
 
     await page.evaluate(async () => {
       const { server } = await (await fetch("/__transport-config")).json();
@@ -253,12 +263,11 @@ test("persistent DMs, unread, responsive panel and Long Drive visibility", async
     );
     await expect(panel.getByRole("alert")).toContainText("Too many messages");
     await page.getByRole("button", { name: "Close chat" }).click();
-    await page.getByRole("button", { name: "Return to Lobby" }).click();
     await page.getByRole("button", { name: "Leave", exact: true }).click();
     await page.getByRole("button", { name: "Confirm leave", exact: true }).click();
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await page.getByRole("button", { name: /Long Drive/ }).click();
-    await expect(page.getByRole("button", { name: /Open chat/ })).toBeDisabled();
+    await expect(page.getByRole("button", { name: /Open chat/ })).toHaveCount(0);
     await expect(panel).toHaveCount(0);
   } finally {
     await context.close();
