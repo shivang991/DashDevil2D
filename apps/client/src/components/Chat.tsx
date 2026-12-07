@@ -33,7 +33,7 @@ const chatField =
   "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-neutral-100 w-full rounded-[8px] border border-neutral-600 bg-neutral-950 p-2.5 font-chat text-[16px]";
 
 interface ChatBoundary {
-  path: string;
+  locationKey: string;
   visible: boolean;
   playing: boolean;
   roomID?: number;
@@ -41,7 +41,7 @@ interface ChatBoundary {
   admissionFailure?: string;
 }
 const Visibility = createContext<
-  { path: string; report: (value: ChatBoundary) => void } | undefined
+  { locationKey: string; report: (value: ChatBoundary) => void } | undefined
 >(undefined);
 /** Report the actual rendered result boundary, including the frozen final scene. */
 export function ChatVisibility({
@@ -50,23 +50,25 @@ export function ChatVisibility({
   roomID,
   pending,
   admissionFailure,
-}: Omit<ChatBoundary, "path">) {
+}: Omit<ChatBoundary, "locationKey">) {
   const context = useContext(Visibility);
   const report = context?.report;
-  const pathname = context?.path ?? "";
+  const locationKey = context?.locationKey ?? "";
   useLayoutEffect(() => {
-    report?.({ path: pathname, visible, playing, roomID, pending, admissionFailure });
-  }, [report, pathname, visible, playing, roomID, pending, admissionFailure]);
+    report?.({ locationKey, visible, playing, roomID, pending, admissionFailure });
+  }, [report, locationKey, visible, playing, roomID, pending, admissionFailure]);
   return null;
 }
 export function ChatShell({ account, children }: { account?: Account; children: ReactNode }) {
-  const { pathname } = useLocation();
+  const { pathname, key: locationKey } = useLocation();
   const [boundary, setBoundary] = useState<ChatBoundary>();
   const game = pathname === "/long-drive" || pathname.startsWith("/multiplayer/");
-  const visible = game ? boundary?.path === pathname && boundary.visible : pathname != "/login";
-  const playing = game && (boundary?.path !== pathname || boundary.playing);
+  const visible = game
+    ? boundary?.locationKey === locationKey && boundary.visible
+    : pathname != "/login";
+  const playing = game && (boundary?.locationKey !== locationKey || boundary.playing);
   return (
-    <Visibility.Provider value={{ path: pathname, report: setBoundary }}>
+    <Visibility.Provider value={{ locationKey, report: setBoundary }}>
       <div className="app-shell">
         <div className="app-content">{children}</div>
         <AppHeader>
@@ -76,9 +78,11 @@ export function ChatShell({ account, children }: { account?: Account; children: 
               account={account}
               visible={Boolean(visible)}
               playing={playing}
-              pending={boundary?.path === pathname && boundary.pending}
-              admissionFailure={boundary?.path === pathname ? boundary.admissionFailure : undefined}
-              roomID={boundary?.path === pathname ? boundary.roomID : undefined}
+              pending={boundary?.locationKey === locationKey && boundary.pending}
+              admissionFailure={
+                boundary?.locationKey === locationKey ? boundary.admissionFailure : undefined
+              }
+              roomID={boundary?.locationKey === locationKey ? boundary.roomID : undefined}
             />
           ) : (
             <span title="Sign in to use chat">
@@ -124,21 +128,18 @@ function ChatPanel({
   roomID?: number;
 }) {
   const navigate = useNavigate();
-  const [challenges, setChallenges] = useState<ChatChallenge[]>([]);
+  const [challenges, setChallenges] = useState<(ChatChallenge & { deadline: number })[]>([]);
   const [challengeBusy, setChallengeBusy] = useState(false);
   const [challengeError, setChallengeError] = useState("");
   const [pendingUntil, setPendingUntil] = useState<number>();
   useEffect(() => {
     if (!pendingUntil) return;
-    const timer = setTimeout(() => setPendingUntil(0), pendingUntil - Date.now());
+    const timer = setTimeout(() => setPendingUntil(0), pendingUntil - performance.now());
     return () => clearTimeout(timer);
   }, [pendingUntil]);
   const challengeButton = useRef<HTMLButtonElement>(null);
   const [createOffer, setCreateOffer] = useState<"confirm" | "creating">();
   const creating = createOffer === "creating";
-  useEffect(() => {
-    if (creating && admissionFailure) setCreateOffer(undefined);
-  }, [creating, admissionFailure]);
   const inviteKey = useRef<string | undefined>(undefined);
   const [expanded, setExpanded] = useState(() => preference(account.id));
   const [snapshot, setSnapshot] = useState<ChatSnapshot>();
@@ -250,17 +251,24 @@ function ChatPanel({
         do {
           const result = await chatAPI.thread(peer.id, after, [...watch]);
           if (disposed) return;
-          const until = result.pendingChallengeExpiresAt;
-          setPendingUntil(until > Date.now() ? until : 0);
-          if (until > Date.now()) setCreateOffer(undefined);
+          // Anchor server timestamps to a monotonic local clock, including older cards.
+          const received = performance.now();
+          const deadline = (expiresAt: number) => received + (expiresAt - result.serverNow);
+          const blocked = result.pendingChallengeExpiresAt > result.serverNow;
+          setPendingUntil(blocked ? deadline(result.pendingChallengeExpiresAt) : 0);
+          if (blocked) setCreateOffer(undefined);
           batch = result.messages;
           for (const invitation of result.challenges) {
             if (invitation.status === "Pending") watch.add(invitation.id);
             else watch.delete(invitation.id);
           }
+          const cards = result.challenges.map((card) => ({
+            ...card,
+            deadline: deadline(card.expiresAt),
+          }));
           setChallenges((previous) => [
             ...new Map(
-              [...previous, ...result.challenges].map((invitation) => [invitation.id, invitation]),
+              [...previous, ...cards].map((invitation) => [invitation.id, invitation]),
             ).values(),
           ]);
           if (batch.length) {
@@ -418,6 +426,7 @@ function ChatPanel({
   useEffect(() => {
     if (!challengePeer || inviteStarted.current === location.key) return;
     if (admissionFailure) {
+      setCreateOffer(undefined);
       inviteStarted.current = location.key;
       return;
     }

@@ -32,6 +32,7 @@ const meta = {
           createdAt: Date.UTC(2026, 0, 1, 12),
         },
       ],
+      serverNow: Date.now(),
       pendingChallengeExpiresAt: 0,
       challenges: [],
     });

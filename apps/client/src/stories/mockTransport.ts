@@ -31,6 +31,7 @@ export function resetTransportMocks() {
   mocked(chatAPI.search).mockResolvedValue({ users: [], total: 0 });
   mocked(chatAPI.thread).mockResolvedValue({
     messages: [],
+    serverNow: Date.now(),
     pendingChallengeExpiresAt: 0,
     challenges: [],
   });

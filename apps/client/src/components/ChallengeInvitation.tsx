@@ -11,7 +11,7 @@ export function ChallengeInvitation({
   onAccept,
   pending = false,
 }: {
-  invitation: ChatChallenge;
+  invitation: ChatChallenge & { deadline?: number };
   incoming: boolean;
   playing: boolean;
   inRoom: boolean;
@@ -19,13 +19,16 @@ export function ChallengeInvitation({
   pending?: boolean;
 }) {
   const [accepting, setAccepting] = useState(false);
-  const [now, setNow] = useState(Date.now);
+  const monotonic = invitation.deadline !== undefined;
+  const [now, setNow] = useState(() => (monotonic ? performance.now() : Date.now()));
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const timer = setInterval(() => setNow(monotonic ? performance.now() : Date.now()), 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [monotonic]);
   const status =
-    invitation.status === "Pending" && invitation.expiresAt <= now ? "Expired" : invitation.status;
+    invitation.status === "Pending" && (invitation.deadline ?? invitation.expiresAt) <= now
+      ? "Expired"
+      : invitation.status;
   const note =
     status !== "Pending"
       ? status

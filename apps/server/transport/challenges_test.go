@@ -270,7 +270,7 @@ func TestChallengeAdmissionEligibility(t *testing.T) {
 			}
 			_, thread, _ := accountRequest(t, s, host, "GET", fmt.Sprintf("/chat/thread/%.0f", peerID), "", origin)
 			invitation := thread["challenges"].([]any)[0].(map[string]any)
-			if invitation["status"] != expected {
+			if thread["serverNow"] != float64(now().UnixMilli()) || invitation["status"] != expected {
 				t.Fatalf("offline status: %v", invitation)
 			}
 			if scenario == "expired" || scenario == "closed" {

@@ -1,5 +1,24 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { loginTestAccount } from "./account-helpers";
+
+const createAccount = (page: Page, username: string) =>
+  page.evaluate(async (username) => {
+    const config = await (await fetch("/__transport-config")).json();
+    const response = await fetch(`${config.server}/api/account/admin/users`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password: "123456" }),
+    });
+    return response.json();
+  }, username);
+
+async function loginDriver(page: Page, username: string) {
+  await page.getByRole("button", { name: "Login to play multiplayer" }).click();
+  await page.getByLabel("Username", { exact: true }).fill(username);
+  await page.getByLabel("Password", { exact: true }).fill("123456");
+  await page.getByRole("button", { name: "Login", exact: true }).click();
+}
 
 test("persistent DMs, unread, responsive panel and Long Drive visibility", async ({
   page,
@@ -9,27 +28,13 @@ test("persistent DMs, unread, responsive panel and Long Drive visibility", async
   test.setTimeout(90000);
   await page.goto("/");
   await loginTestAccount(page);
-  const createAccount = (username: string) =>
-    page.evaluate(async (username) => {
-      const config = await (await fetch("/__transport-config")).json();
-      const response = await fetch(`${config.server}/api/account/admin/users`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password: "123456" }),
-      });
-      return response.json();
-    }, username);
-  const created = await createAccount("Chat_Opponent");
-  await createAccount("Chat_Reserve");
+  const created = await createAccount(page, "Chat_Opponent");
+  await createAccount(page, "Chat_Reserve");
   const context = await browser.newContext({ baseURL });
   const peer = await context.newPage();
   try {
     await peer.goto("/");
-    await peer.getByRole("button", { name: "Login to play multiplayer" }).click();
-    await peer.getByLabel("Username", { exact: true }).fill("Chat_Opponent");
-    await peer.getByLabel("Password", { exact: true }).fill("123456");
-    await peer.getByRole("button", { name: "Login", exact: true }).click();
+    await loginDriver(peer, "Chat_Opponent");
     await expect(page.getByRole("complementary", { name: "Chat" })).toHaveCount(0);
     await page.getByRole("button", { name: /Open chat/ }).click();
     await page.getByLabel("Search accounts").fill("chat_oppo");
@@ -119,7 +124,7 @@ test("persistent DMs, unread, responsive panel and Long Drive visibility", async
     const thread = /\/chat\/thread\/\d+\?/;
     await peer.route(thread, (route) =>
       route.fulfill({
-        json: { messages: [], challenges: [], pendingChallengeExpiresAt: 0 },
+        json: { messages: [], challenges: [], serverNow: Date.now(), pendingChallengeExpiresAt: 0 },
       }),
     );
     await peer.route("**/challenge", async (route) => {
@@ -135,17 +140,22 @@ test("persistent DMs, unread, responsive panel and Long Drive visibility", async
     // The other thread has a nearly expired invitation outside the visible page.
     await page.getByRole("button", { name: "Back to conversations" }).click();
     await page.getByLabel("Search accounts").fill("Chat_Reserve");
-    await page.route(
-      thread,
-      (route) =>
-        route.fulfill({
-          json: { messages: [], challenges: [], pendingChallengeExpiresAt: Date.now() + 1000 },
-        }),
-      { times: 1 },
+    // Server clock is an hour ahead. No follow-up poll can clear the block.
+    const serverNow = Date.now() + 3_600_000;
+    await page.route(thread, (route) =>
+      route.fulfill({
+        json: {
+          messages: [],
+          challenges: [],
+          serverNow,
+          pendingChallengeExpiresAt: serverNow + 1000,
+        },
+      }),
     );
     await page.getByRole("button", { name: /Open conversation with Chat_Reserve/ }).click();
     await expect(challenge).toBeDisabled();
     await expect(challenge).toBeEnabled();
+    await page.unroute(thread);
     await challenge.click();
     await expect(page.getByText("Waiting for acceptance", { exact: true })).toBeVisible();
     await expect(dialog).toHaveCount(0);
@@ -253,4 +263,28 @@ test("persistent DMs, unread, responsive panel and Long Drive visibility", async
   } finally {
     await context.close();
   }
+});
+
+test("retrying challenge on the same screen after room creation fails", async ({ page }) => {
+  await page.goto("/");
+  await loginTestAccount(page);
+  await createAccount(page, "Retry_Racer");
+  // Use a fresh sender since the delivery test exhausts the admin's message budget.
+  await page.context().clearCookies();
+  await page.reload();
+  await loginDriver(page, "Retry_Racer");
+  await page.getByRole("button", { name: /Open chat/ }).click();
+  await page.getByLabel("Search accounts").fill("Test_Driver");
+  await page.getByRole("button", { name: /Open conversation with Test_Driver/ }).click();
+  const challenge = page.getByRole("button", { name: "Challenge", exact: true });
+  const confirm = page.getByRole("button", { name: "Go ahead" });
+  await page.route(/\/admission\?mode=/, (route) => route.abort(), { times: 1 });
+  await challenge.click();
+  await confirm.click();
+  await expect(page.getByText(/Unable to connect/).first()).toBeVisible();
+  await expect(challenge).toBeEnabled();
+  await challenge.click();
+  await confirm.click();
+  await expect(page.getByTestId("room-code")).toBeVisible();
+  await expect(page.getByText("Waiting for acceptance", { exact: true })).toBeVisible();
 });

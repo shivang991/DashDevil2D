@@ -58,6 +58,7 @@ export const chatAPI = {
     request<{
       messages: ChatMessage[];
       challenges: ChatChallenge[];
+      serverNow: number;
       pendingChallengeExpiresAt: number;
     }>(`/thread/${peer}?after=${after}&watch=${watch.join(",")}`),
   send: (peer: number, text: string, key: string) =>

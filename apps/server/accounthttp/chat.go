@@ -126,7 +126,7 @@ func (s *Server) chatRoutes() {
 		if err != nil {
 			return accountError(c, 503, "Invitations unavailable. Retry")
 		}
-		return c.JSON(fiber.Map{"messages": messages, "challenges": challenges, "pendingChallengeExpiresAt": pendingUntil})
+		return c.JSON(fiber.Map{"messages": messages, "challenges": challenges, "serverNow": s.config.Now().UnixMilli(), "pendingChallengeExpiresAt": pendingUntil})
 	})
 	s.app.Post("/api/account/chat/thread/:peer", func(c *fiber.Ctx) error {
 		peer, err := strconv.ParseInt(c.Params("peer"), 10, 64)

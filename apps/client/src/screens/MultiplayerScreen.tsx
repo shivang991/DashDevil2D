@@ -40,7 +40,7 @@ export function MultiplayerScreen({
   const admissionStarted = useRef<string | undefined>(undefined);
   const connection = useRef<PairedConnection | undefined>(undefined);
   const [client, setClient] = useState<PairedConnection>();
-  const [state, setState] = useState<PairedState>();
+  const [state, setState] = useState<PairedState & { admissionKey?: string }>();
   const [error, setError] = useState("");
   const [clock, setClock] = useState(0);
   const navigate = useNavigate();
@@ -66,7 +66,7 @@ export function MultiplayerScreen({
         const options = await connectionOptions();
         if (disposed) return;
         const client = new PairedConnection(options, (next) => {
-          setState(next);
+          setState({ ...next, admissionKey: admissionStarted.current });
         });
         connection.current = client;
         setClient(client);
@@ -102,6 +102,11 @@ export function MultiplayerScreen({
     else if (client.hasCredential && !client.state.room)
       void client.connect(AdmissionOperationResume);
   }, [client, invitationIntent.challenge, invitationIntent.peer, invitationIntent.key, mode]);
+
+  // A same-screen retry can still have the previous attempt's room error
+  // until connect publishes state for this navigation.
+  const startingChallenge =
+    invitationIntent.peer && !state?.room && state?.admissionKey !== invitationIntent.key;
 
   // Countdown cues precede RaceView playback at the synchronized race start.
   const countdownPlayer = useRef<GameAudio | undefined>(undefined);
@@ -140,7 +145,7 @@ export function MultiplayerScreen({
         onModeChange={(value) => void navigate(multiplayerPath(value), { flushSync: true })}
         playerName={playerName}
         playerAvatar={playerAvatar}
-        state={state}
+        state={startingChallenge ? undefined : state}
         error={error}
         clock={clock}
         actions={client}
