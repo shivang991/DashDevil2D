@@ -17,7 +17,6 @@ import {
 } from "@/game/multiplayer/PairedConnection";
 import { MultiplayerView } from "./MultiplayerView";
 import { RaceView } from "@/components/RaceView";
-import { chatAPI } from "@/transport/chat";
 import { connectionOptions } from "@/transport/account";
 
 export function MultiplayerScreen({
@@ -38,7 +37,6 @@ export function MultiplayerScreen({
     peer: intent?.challengePeer,
     key: `challenge:${location.key}`,
   };
-  const inviteStarted = useRef<string | undefined>(undefined);
   const admissionStarted = useRef<string | undefined>(undefined);
   const connection = useRef<PairedConnection | undefined>(undefined);
   const [client, setClient] = useState<PairedConnection>();
@@ -104,26 +102,6 @@ export function MultiplayerScreen({
     else if (client.hasCredential && !client.state.room)
       void client.connect(AdmissionOperationResume);
   }, [client, invitationIntent.challenge, invitationIntent.peer, invitationIntent.key, mode]);
-
-  useEffect(() => {
-    if (
-      !invitationIntent.peer ||
-      inviteStarted.current === invitationIntent.key ||
-      state?.status !== "Connected" ||
-      !state.identity
-    )
-      return;
-    inviteStarted.current = invitationIntent.key;
-    void chatAPI
-      .invite(invitationIntent.peer, state.identity.roomId, invitationIntent.key)
-      .catch((failure) => {
-        setError(
-          failure instanceof Error
-            ? failure.message
-            : "Challenge failed. Retry from the conversation",
-        );
-      });
-  }, [invitationIntent.peer, invitationIntent.key, state]);
 
   // Countdown cues precede RaceView playback at the synchronized race start.
   const countdownPlayer = useRef<GameAudio | undefined>(undefined);

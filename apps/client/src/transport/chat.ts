@@ -55,9 +55,11 @@ export const chatAPI = {
   search: (query: string) =>
     request<{ users: ChatPerson[]; total: number }>(`/search?q=${encodeURIComponent(query)}`),
   thread: (peer: number, after = 0, watch: number[] = []) =>
-    request<{ messages: ChatMessage[]; challenges: ChatChallenge[] }>(
-      `/thread/${peer}?after=${after}&watch=${watch.join(",")}`,
-    ),
+    request<{
+      messages: ChatMessage[];
+      challenges: ChatChallenge[];
+      pendingChallengeExpiresAt: number;
+    }>(`/thread/${peer}?after=${after}&watch=${watch.join(",")}`),
   send: (peer: number, text: string, key: string) =>
     request<ChatMessage>(`/thread/${peer}`, { text, key }),
   invite: (peer: number, roomID: number, key: string) =>

@@ -4,6 +4,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -11,9 +12,10 @@ import {
 } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { ChevronLeft, MessageCircle, X } from "lucide-react";
+import { MultiplayerDialog } from "@/screens/MultiplayerDialog";
 import { AppHeader } from "./AppHeader";
 import { Avatar } from "./Avatar";
-import type { Account } from "@/transport/account";
+import { AccountError, type Account } from "@/transport/account";
 import {
   chatAPI,
   type ChatPerson,
@@ -25,6 +27,7 @@ import { ChallengeInvitation } from "./ChallengeInvitation";
 
 const chatBadge =
   "inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-[12px] bg-neutral-700 px-[5px] font-chat text-[12px] text-white";
+const pendingConflict = "A challenge is already pending.";
 const chatError = "p-3 font-chat text-[14px]";
 const chatField =
   "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-neutral-100 w-full rounded-[8px] border border-neutral-600 bg-neutral-950 p-2.5 font-chat text-[16px]";
@@ -123,7 +126,19 @@ function ChatPanel({
   const navigate = useNavigate();
   const [challenges, setChallenges] = useState<ChatChallenge[]>([]);
   const [challengeBusy, setChallengeBusy] = useState(false);
-  const [createOffer, setCreateOffer] = useState(false);
+  const [challengeError, setChallengeError] = useState("");
+  const [pendingUntil, setPendingUntil] = useState<number>();
+  useEffect(() => {
+    if (!pendingUntil) return;
+    const timer = setTimeout(() => setPendingUntil(0), pendingUntil - Date.now());
+    return () => clearTimeout(timer);
+  }, [pendingUntil]);
+  const challengeButton = useRef<HTMLButtonElement>(null);
+  const [createOffer, setCreateOffer] = useState<"confirm" | "creating">();
+  const creating = createOffer === "creating";
+  useEffect(() => {
+    if (creating && admissionFailure) setCreateOffer(undefined);
+  }, [creating, admissionFailure]);
   const inviteKey = useRef<string | undefined>(undefined);
   const [expanded, setExpanded] = useState(() => preference(account.id));
   const [snapshot, setSnapshot] = useState<ChatSnapshot>();
@@ -235,6 +250,9 @@ function ChatPanel({
         do {
           const result = await chatAPI.thread(peer.id, after, [...watch]);
           if (disposed) return;
+          const until = result.pendingChallengeExpiresAt;
+          setPendingUntil(until > Date.now() ? until : 0);
+          if (until > Date.now()) setCreateOffer(undefined);
           batch = result.messages;
           for (const invitation of result.challenges) {
             if (invitation.status === "Pending") watch.add(invitation.id);
@@ -327,7 +345,9 @@ function ChatPanel({
   }
   function open(person: ChatPerson) {
     setPeer(person);
-    setCreateOffer(false);
+    setPendingUntil(undefined);
+    setChallengeError("");
+    setCreateOffer(undefined);
     inviteKey.current = undefined;
     setQuery("");
     setDraft("");
@@ -353,27 +373,59 @@ function ChatPanel({
       setSending(false);
     }
   }
-  async function challenge() {
-    if (!peer || challengeBusy || playing) return;
+  const challengeDisabled =
+    creating ||
+    playing ||
+    challengeBusy ||
+    admissionPending ||
+    (pendingUntil === undefined ? !historyError : pendingUntil > 0);
+
+  async function challenge(target: number, room: number, key: string) {
     setChallengeBusy(true);
-    setSendError("");
-    inviteKey.current ??= crypto.randomUUID();
+    setChallengeError("");
     try {
-      await chatAPI.invite(peer.id, roomID ?? 0, inviteKey.current);
+      await chatAPI.invite(target, room, key);
+      if (current.current.peer !== target) return;
       inviteKey.current = undefined;
+      setPendingUntil(undefined);
       setRevision((n) => n + 1);
     } catch (failure) {
-      if (
-        !roomID &&
-        failure instanceof Error &&
-        failure.message === "Choose an open lobby with a free seat, or create a room"
-      )
-        setCreateOffer(true);
-      else setSendError(failure instanceof Error ? failure.message : "Challenge failed. Retry");
+      if (current.current.peer !== target) return;
+      if (failure instanceof AccountError && failure.status === 409) {
+        inviteKey.current = undefined;
+        if (
+          !room &&
+          failure.message === "Choose an open lobby with a free seat, or create a room"
+        ) {
+          setCreateOffer("confirm");
+          return;
+        }
+        setPendingUntil(undefined);
+        setRevision((n) => n + 1);
+      }
+      setChallengeError(failure instanceof Error ? failure.message : "Challenge failed. Retry");
     } finally {
+      if (room) setCreateOffer(undefined);
       setChallengeBusy(false);
     }
   }
+
+  // Share delivery and conflict recovery between direct and newly created rooms.
+  const location = useLocation();
+  const challengePeer = location.state?.challengePeer as number | undefined;
+  const inviteStarted = useRef<string | undefined>(undefined);
+  const inviteFromRoom = useEffectEvent(challenge);
+  useEffect(() => {
+    if (!challengePeer || inviteStarted.current === location.key) return;
+    if (admissionFailure) {
+      inviteStarted.current = location.key;
+      return;
+    }
+    if (!roomID || admissionPending) return;
+    inviteStarted.current = location.key;
+    void inviteFromRoom(challengePeer, roomID, `challenge:${location.key}`);
+  }, [challengePeer, roomID, location.key, admissionPending, admissionFailure]);
+
   const people = [
     ...(snapshot?.pinned ? [snapshot.pinned] : []),
     ...(snapshot?.acquaintances ?? []),
@@ -517,6 +569,11 @@ function ChatPanel({
                   {historyError}
                 </InlineFeedback>
               )}
+              {challengeError && (challengeError !== pendingConflict || pendingUntil !== 0) && (
+                <InlineFeedback tone="error" className={chatError}>
+                  {challengeError}
+                </InlineFeedback>
+              )}
               {sendError && (
                 <InlineFeedback
                   tone="error"
@@ -530,30 +587,15 @@ function ChatPanel({
                 <div className="border-t border-neutral-700 px-4 py-2 [&_p]:font-chat [&_p]:leading-[1.45]">
                   <Button
                     variant="chat"
-                    disabled={playing || challengeBusy || admissionPending}
-                    onClick={() => void challenge()}
+                    ref={challengeButton}
+                    disabled={challengeDisabled}
+                    onClick={() => {
+                      inviteKey.current ??= crypto.randomUUID();
+                      void challenge(selected.id, roomID ?? 0, inviteKey.current);
+                    }}
                   >
                     {challengeBusy ? "Inviting…" : "Challenge"}
                   </Button>
-                  {createOffer && (
-                    <div>
-                      <p>
-                        Create a room to invite {selected.username}. You’ll choose the mode and
-                        readiness in the lobby.
-                      </p>
-                      <Button
-                        variant="chat"
-                        onClick={() => {
-                          setCreateOffer(false);
-                          void navigate("/multiplayer/drag-race", {
-                            state: { challengePeer: selected.id },
-                          });
-                        }}
-                      >
-                        Create room &amp; invite
-                      </Button>
-                    </div>
-                  )}
                 </div>
               )}
               {selected.deleted ? (
@@ -655,6 +697,38 @@ function ChatPanel({
             </>
           )}
         </aside>
+      )}
+      {visible && expanded && selected && !selected.deleted && createOffer && (
+        <div className="relative z-70">
+          <MultiplayerDialog
+            title="Create room?"
+            description={`This will create a new room and invite ${selected.username}.`}
+            showDescription
+            open
+            dismissOutside
+            onDismiss={() => !creating && setCreateOffer(undefined)}
+            returnFocus={challengeButton}
+          >
+            <Button
+              variant="multiplayer"
+              size="lg"
+              disabled={challengeDisabled}
+              onClick={(event) => {
+                event.currentTarget.disabled = true;
+                setCreateOffer("creating");
+                void navigate("/multiplayer/drag-race", {
+                  flushSync: true,
+                  state: { challengePeer: selected.id },
+                });
+              }}
+            >
+              Go ahead
+            </Button>
+            <Button variant="text" disabled={creating} onClick={() => setCreateOffer(undefined)}>
+              Cancel
+            </Button>
+          </MultiplayerDialog>
+        </div>
       )}
     </>
   );

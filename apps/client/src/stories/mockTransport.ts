@@ -29,7 +29,11 @@ export function resetTransportMocks() {
   mocked(adminAPI.delete).mockResolvedValue({ ok: true });
   mocked(chatAPI.sync).mockResolvedValue(chatSnapshot);
   mocked(chatAPI.search).mockResolvedValue({ users: [], total: 0 });
-  mocked(chatAPI.thread).mockResolvedValue({ messages: [], challenges: [] });
+  mocked(chatAPI.thread).mockResolvedValue({
+    messages: [],
+    pendingChallengeExpiresAt: 0,
+    challenges: [],
+  });
   mocked(chatAPI.read).mockResolvedValue({ ok: true });
   mocked(chatAPI.send).mockImplementation(async (peer, text, key) => ({
     id: 2,

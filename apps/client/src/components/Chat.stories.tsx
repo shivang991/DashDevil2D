@@ -32,6 +32,7 @@ const meta = {
           createdAt: Date.UTC(2026, 0, 1, 12),
         },
       ],
+      pendingChallengeExpiresAt: 0,
       challenges: [],
     });
     mocked(chatAPI.search).mockResolvedValue({ users: [peer], total: 1 });
