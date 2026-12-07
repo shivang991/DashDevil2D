@@ -12,3 +12,5 @@ infra/deploy-vps.local.sh
 infra/certs/
 
 **/storybook-static/
+
+infra/dev-local.sh

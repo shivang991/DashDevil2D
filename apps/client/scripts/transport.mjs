@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import os from "node:os";
+import { isIPv4 } from "node:net";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -39,6 +40,30 @@ const rooms =
   race ||
   process.argv.includes("--rooms");
 const diagnostic = process.argv.includes("--diagnostic") || (test && !rooms);
+const args = process.argv.slice(2);
+const ipIndex = args.indexOf("--ip");
+const lan = args.includes("--lan") || ipIndex !== -1;
+if (args.includes("--help")) {
+  console.log("Usage: pnpm dev:transport [--lan] [--ip IPv4] [--renew]");
+  process.exit(0);
+}
+if (test && lan) throw new Error("LAN options cannot be used with browser tests");
+const addresses = [
+  ...new Set(
+    Object.values(os.networkInterfaces())
+      .flat()
+      .filter((entry) => entry && entry.family === "IPv4" && !entry.internal)
+      .map((entry) => entry.address),
+  ),
+];
+if (ipIndex !== -1 && !isIPv4(args[ipIndex + 1] ?? ""))
+  throw new Error("--ip requires an IPv4 address");
+if (lan && ipIndex === -1 && addresses.length !== 1)
+  throw new Error(`Select your Wi-Fi IP with --ip. Available: ${addresses.join(", ") || "none"}`);
+const host = lan ? (ipIndex === -1 ? addresses[0] : args[ipIndex + 1]) : "127.0.0.1";
+if (lan && !addresses.includes(host)) throw new Error("--ip must belong to this computer");
+const bindHost = lan ? "0.0.0.0" : "127.0.0.1";
+const origin = `https://${host}:4173`;
 const directory = test
   ? fs.mkdtempSync(path.join(os.tmpdir(), "dashdevil-transport-"))
   : path.join(root, ".local/transport");
@@ -53,6 +78,8 @@ run("go", [
   "./cmd/devcert",
   "--dir",
   directory,
+  "--server",
+  `https://${host}:8443`,
   ...(process.argv.includes("--renew") ? ["--renew"] : []),
 ]);
 const configPath = path.join(directory, "config.json");
@@ -69,7 +96,16 @@ if (!test) {
   httpsKey = path.join(directory, "https-key.pem");
   run(
     "mkcert",
-    ["-cert-file", httpsCert, "-key-file", httpsKey, "localhost", "127.0.0.1", "::1"],
+    [
+      "-cert-file",
+      httpsCert,
+      "-key-file",
+      httpsKey,
+      "localhost",
+      "127.0.0.1",
+      "::1",
+      ...(lan ? [host] : []),
+    ],
     root,
   );
 }
@@ -284,6 +320,10 @@ const server = spawn(
           ),
         ]
       : []),
+    "--address",
+    `${bindHost}:8443`,
+    "--origin",
+    origin,
     "--database",
     database,
     "--cert",
@@ -343,7 +383,7 @@ const env = {
 };
 console.log(`Transport evidence directory: ${directory}`);
 console.log(
-  `HTTPS ${diagnostic ? "diagnostic page" : "private rooms"}: https://127.0.0.1:4173/${diagnostic ? "transport.html" : ""}; certificate expires ${config.expires}`,
+  `HTTPS ${diagnostic ? "diagnostic page" : "private rooms"}: ${origin}/${diagnostic ? "transport.html" : ""}; certificate expires ${config.expires}`,
 );
 if (test) {
   const command = spawn(
@@ -364,9 +404,18 @@ if (test) {
     process.exitCode = code ?? 1;
   });
 } else {
+  const appUrl = `${origin}/${diagnostic ? "transport.html" : ""}`;
+  console.log(
+    `\n${lan ? "Wi-Fi / LAN — open on your phone or Cmd+click on this Mac" : "Local app — Cmd+click to open"}:`,
+  );
+  console.log(`  ${appUrl}\n`);
+  if (lan)
+    console.log(
+      "Phone: same Wi-Fi, trust mkcert rootCA.pem, allow TCP 4173 and TCP/UDP 8443. Use this same URL on the Mac to match CORS.",
+    );
   const vite = spawn(
     "pnpm",
-    ["exec", "vite", "--host", "127.0.0.1", "--port", "4173", "--strictPort"],
+    ["exec", "vite", "--host", bindHost, "--port", "4173", "--strictPort"],
     { cwd: path.join(root, "apps/client"), env, stdio: "inherit" },
   );
   children.push(vite);
