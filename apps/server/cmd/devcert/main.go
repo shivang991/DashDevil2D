@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"math/big"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"time"
@@ -33,6 +34,15 @@ func run() error {
 	server := flag.String("server", "https://127.0.0.1:8443", "development server URL")
 	force := flag.Bool("renew", false, "force renewal before the automatic two-day threshold")
 	flag.Parse()
+	endpoint, err := url.Parse(*server)
+	if err != nil || endpoint.Scheme != "https" || endpoint.Hostname() == "" {
+		return fmt.Errorf("--server requires an HTTPS URL with a hostname")
+	}
+	// Match browser URL.hostname, which retains brackets around IPv6 hosts.
+	trustedHost := endpoint.Hostname()
+	if net.ParseIP(trustedHost) != nil && net.ParseIP(trustedHost).To4() == nil {
+		trustedHost = "[" + trustedHost + "]"
+	}
 	if err := os.MkdirAll(*dir, 0700); err != nil {
 		return err
 	}
@@ -84,7 +94,7 @@ func run() error {
 		numbers[i] = int(b)
 	}
 	spki := sha256.Sum256(cert.RawSubjectPublicKeyInfo)
-	config := map[string]any{"server": *server, "certificateHash": numbers, "development": true, "spki": base64.StdEncoding.EncodeToString(spki[:]), "expires": cert.NotAfter.UTC().Format(time.RFC3339)}
+	config := map[string]any{"server": *server, "certificateHash": numbers, "development": true, "trustedHosts": []string{trustedHost}, "spki": base64.StdEncoding.EncodeToString(spki[:]), "expires": cert.NotAfter.UTC().Format(time.RFC3339)}
 	bytes, err := json.MarshalIndent(config, "", "  ")
 	if err != nil {
 		return err

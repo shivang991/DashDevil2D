@@ -6,6 +6,8 @@ From this directory, `pnpm dev`, `pnpm typecheck`, `pnpm build`, `pnpm lint`, `p
 
 For multiplayer entry, lobby and countdown, run `pnpm dev:transport` from the root and open the printed HTTPS application URL in two browsers. Trusted development HTTPS requires the documented mkcert setup. Long Drive also remains available through `pnpm dev`. `pnpm test:rooms` runs the mandatory secure two-browser room checks; `pnpm test:transport` retains the separate stationary transport diagnostic.
 
+For Wi-Fi testing, run `pnpm dev:transport --lan` (or `--ip <local IPv4>` when multiple interfaces exist). The certificate tool generates `trustedHosts` in `.local/transport/config.json` from the selected server hostname; Vite serves this config through `/__transport-config`. Custom certificate fingerprints require development mode and a loopback or explicitly trusted host. No manual IP allowlist is needed. Open the printed URL on both devices and trust the mkcert root on the phone; allow TCP 4173 and TCP/UDP 8443.
+
 Format client files with `pnpm format`, or check formatting without changes with `pnpm format:check`.
 From the repository root, use `pnpm format` or `pnpm format:check` through Turborepo
 to cover the client and TypeScript packages. All use the shared root Prettier config and ignore file.
