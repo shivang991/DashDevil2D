@@ -85,7 +85,7 @@ test("persistent DMs, unread, responsive panel and Long Drive visibility", async
     await page.getByRole("button", { name: /Open chat/ }).click();
     await page.getByRole("button", { name: /Open conversation with Chat_Opponent/ }).click();
     const challenge = page.getByRole("button", { name: "Challenge", exact: true });
-    const dialog = page.getByRole("dialog", { name: "Create room?" });
+    const dialog = page.getByRole("dialog", { name: "Open challenge?" });
     let roomsCreated = 0;
     let invitations = 0;
     page.on("request", (request) => {

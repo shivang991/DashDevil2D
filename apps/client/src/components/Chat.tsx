@@ -710,7 +710,7 @@ function ChatPanel({
       {visible && expanded && selected && !selected.deleted && createOffer && (
         <div className="relative z-70">
           <MultiplayerDialog
-            title="Create room?"
+            title="Open challenge?"
             description={`This will create a new room and invite ${selected.username}.`}
             showDescription
             open
