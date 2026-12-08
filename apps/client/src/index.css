@@ -203,8 +203,8 @@
 }
 
 .app-shell {
+  --app-toolbar-height: 48px;
   --app-header-height: 0px;
-  --chat-header-offset: var(--app-header-height);
   --app-page-height: calc(100dvh - var(--app-header-height));
   padding-top: var(--app-header-height);
   min-height: 100dvh;
@@ -212,7 +212,42 @@
 }
 
 .app-shell[data-global-header="true"] {
-  --app-header-height: 48px;
+  --app-header-height: var(--app-toolbar-height);
+}
+
+.chat-panel {
+  --chat-panel-top: calc(var(--app-toolbar-height) + 16px);
+  position: fixed;
+  inset: var(--chat-panel-top) 16px 16px auto;
+  width: 380px;
+}
+
+@media (max-width: 600px) {
+  .chat-panel {
+    inset: var(--app-toolbar-height) 0 0;
+    width: auto;
+  }
+}
+
+/* Fit the 640px lobby, its 32px padding, and the 396px sidebar footprint. */
+@media (min-width: 1068px) {
+  .app-shell {
+    display: flex;
+  }
+
+  .app-content {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .chat-panel {
+    position: sticky;
+    inset: var(--chat-panel-top) auto auto;
+    align-self: flex-start;
+    flex-shrink: 0;
+    height: calc(100dvh - var(--chat-panel-top) - 16px);
+    margin: calc(var(--chat-panel-top) - var(--app-header-height)) 16px 16px 0;
+  }
 }
 
 .app-header {
@@ -506,14 +541,8 @@ select,
   height: 6px;
   background: radial-gradient(circle at 1px 1px, #383838 1px, transparent 1.2px) 0 0 / 4px 4px;
 }
-:is(.multiplayer-menu, .app-shell[data-multiplayer="true"]) {
-  --multiplayer-menu-top: max(12px, env(safe-area-inset-top), calc((100dvh - 680px) / 2));
-  --multiplayer-header-height: 48px;
-}
-.app-shell[data-multiplayer="true"] {
-  --chat-header-offset: calc(var(--multiplayer-menu-top) + var(--multiplayer-header-height));
-}
 .multiplayer-menu {
+  --multiplayer-menu-top: max(12px, env(safe-area-inset-top), calc((100dvh - 680px) / 2));
   padding-block: var(--multiplayer-menu-top) max(24px, env(safe-area-inset-bottom));
 }
 .multiplayer-header {
@@ -521,7 +550,7 @@ select,
   grid-template-columns: max-content minmax(0, 1fr) max-content;
   align-items: center;
   gap: 8px;
-  min-height: var(--multiplayer-header-height);
+  min-height: 48px;
 }
 .multiplayer-header:not(.lobby-header) {
   grid-template-columns: 80px minmax(0, 1fr) 80px;

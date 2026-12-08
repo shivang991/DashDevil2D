@@ -20,6 +20,33 @@ async function loginDriver(page: Page, username: string) {
   await page.getByRole("button", { name: "Login", exact: true }).click();
 }
 
+test("open chat keeps its size from the menu through the multiplayer lobby", async ({ page }) => {
+  const panel = page.getByRole("complementary", { name: "Chat" });
+  await page.goto("/");
+  await loginTestAccount(page);
+  await page.getByRole("button", { name: "Open chat" }).click();
+  await expect(panel).toBeVisible();
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const desktop = await panel.boundingBox();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobile = await panel.boundingBox();
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole("button", { name: /^Drag Race/ }).click();
+  await expect(page.getByRole("button", { name: "Create Room" })).toBeVisible();
+  expect(await panel.boundingBox()).toEqual(desktop);
+  const multiplayer = (await page.getByRole("main").boundingBox())!;
+  expect(multiplayer.x + multiplayer.width).toBeLessThanOrEqual(desktop!.x);
+
+  await page.getByRole("button", { name: "Create Room" }).click();
+  await expect(page.getByTestId("room-code")).toBeVisible();
+  expect(await panel.boundingBox()).toEqual(desktop);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await panel.boundingBox()).toEqual(mobile);
+});
+
 test("persistent DMs, unread, responsive panel and Long Drive visibility", async ({
   page,
   browser,

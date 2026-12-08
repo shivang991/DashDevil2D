@@ -93,11 +93,7 @@ export function ChatShell({ account, children }: { account?: Account; children: 
   const target = multiplayer ? multiplayerControls : showGlobalHeader ? globalControls : null;
   return (
     <Visibility.Provider value={{ locationKey, report: setBoundary, setMultiplayerControls }}>
-      <div
-        className="app-shell"
-        data-global-header={showGlobalHeader}
-        data-multiplayer={multiplayer}
-      >
+      <div className="app-shell" data-global-header={showGlobalHeader}>
         <div className="app-content">{children}</div>
         {showGlobalHeader && (
           <AppHeader>
@@ -545,7 +541,7 @@ function ChatPanel({
         )}
       {visible && expanded && (
         <aside
-          className="chat-panel fixed right-4 z-60 border border-neutral-600 bg-neutral-900 text-[13px] text-neutral-50 top-[calc(var(--chat-header-offset,0px)_+_16px)] bottom-4 flex w-[380px] flex-col overflow-hidden rounded-[12px] shadow-[0_16px_48px_#0008] [@media(max-width:600px)]:inset-x-0 [@media(max-width:600px)]:bottom-0 [@media(max-width:600px)]:top-[var(--chat-header-offset,0px)] [@media(max-width:600px)]:w-full [@media(max-width:600px)]:rounded-none [@media(max-width:600px)]:border-0"
+          className="chat-panel z-60 flex flex-col overflow-hidden rounded-[12px] border border-neutral-600 bg-neutral-900 text-[13px] text-neutral-50 shadow-[0_16px_48px_#0008] [@media(max-width:600px)]:rounded-none [@media(max-width:600px)]:border-0"
           aria-label="Chat"
           onKeyDown={(event) => {
             event.stopPropagation();
