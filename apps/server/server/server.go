@@ -24,6 +24,7 @@ type Config struct {
 	Now                                                                          func() time.Time       // authoritative clock; nil uses time.Now
 	CodeStart                                                                    func() (uint16, error) // nil uses cryptographic randomness
 	Diagnostic                                                                   bool
+	BotTuningPath                                                                string
 	DragRaceOverrides                                                            []byte
 	RoadRageOverrides                                                            []byte
 }
@@ -58,6 +59,7 @@ func New(config Config) (*Server, error) {
 		Now:               config.Now,
 		CodeStart:         config.CodeStart,
 		Diagnostic:        config.Diagnostic,
+		BotTuningPath:     config.BotTuningPath,
 		DragRaceOverrides: config.DragRaceOverrides,
 		RoadRageOverrides: config.RoadRageOverrides,
 		NewConnection: func(h multiplayer.Handle, id p.Identity, limits p.Connection) multiplayer.Delivery {

@@ -202,9 +202,9 @@ func (s *Server) recordRaceLocked(r *room, event simulation.Observation) {
 			b.Progress.Processed2 = sequence
 			b.Progress.Disposed2 = sequence
 		}
-		// Intent/control are retained by admission, keyed by sequence until disposition.
+		// Release queue accounting once the engine publishes the disposition.
 		s.config.Logger.Info("race_input_applied", "room", r.id, "round", r.roundID, "seat", seat, "sequence", sequence, "time_us", event.TimeUs, "server_application_us", r.startUs+event.TimeUs, "server_record_us", s.nowUs(), "disposition", disposition)
-		input := r.inputs[seat][sequence]
+		input := event.Input
 		delete(r.inputs[seat], sequence)
 		value := p.Disposition{Authority: b.Progress.Authority, Tick: event.Tick, TimeUs: event.TimeUs, Seat: seat, Sequence: sequence, Processed: sequence, Disposition: disposition, Intent: input.Intent, Control: input.Control, Car: *event.Car, Contact: b.Contact}
 		r.history = append(r.history, raceRecord{b.Progress.Authority, value})

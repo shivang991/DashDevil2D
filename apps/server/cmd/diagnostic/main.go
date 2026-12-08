@@ -31,6 +31,7 @@ func main() {
 	flag.BoolVar(&c.Diagnostic, "diagnostic", false, "stationary Stage 4 diagnostic instead of product rooms")
 	flag.StringVar(&roundConfig, "drag-race-config", "", "explicit validated Drag Race configuration overrides JSON")
 	flag.StringVar(&roadRageConfig, "road-rage-config", "", "explicit validated Road Rage configuration overrides JSON")
+	flag.StringVar(&c.BotTuningPath, "bot-tuning", os.Getenv("DASHDEVIL_BOT_TUNING"), "shared bot tuning JSON reloaded for each new practice round")
 	flag.StringVar(&operatorAddress, "admin-address", "", "private loopback operator listener (disabled unless set)")
 	flag.DurationVar(&drainTimeout, "drain-timeout", 3*time.Minute, "maximum planned-maintenance wait for active rounds")
 	flag.BoolVar(&checkReady, "check-ready", false, "probe the private operator readiness endpoint and exit")
