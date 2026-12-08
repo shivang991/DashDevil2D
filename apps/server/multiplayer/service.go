@@ -25,11 +25,13 @@ type Config struct {
 	Now                                  func() time.Time
 	CodeStart                            func() (uint16, error)
 	Diagnostic                           bool
+	BotTuningPath                        string
 	DragRaceOverrides, RoadRageOverrides []byte
 	// Called under room ownership: allocate only; no I/O or multiplayer callbacks.
 	NewConnection func(Handle, p.Identity, p.Connection) Delivery
 }
 type Server struct {
+	botTuning       botTuningFile
 	chatRounds      []accounts.SharedRound
 	chatRun         string
 	chatDone        chan struct{}

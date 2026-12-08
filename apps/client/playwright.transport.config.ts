@@ -40,7 +40,9 @@ export default defineConfig({
                                 ? "race.spec.ts"
                                 : process.env.DASHDEVIL_ROOM_TESTS
                                   ? "rooms.spec.ts"
-                                  : "transport.spec.ts",
+                                  : process.env.DASHDEVIL_BOT_TESTS
+                                    ? "bots.spec.ts"
+                                    : "transport.spec.ts",
   retries: 0,
   workers: 1,
   outputDir: runDirectory,

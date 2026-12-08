@@ -21,6 +21,7 @@ type Observation struct {
 	Objects     []protocol.ObjectState `json:"objects,omitempty"`
 	Cars        [2]protocol.Car        `json:"-"`
 	Car         *protocol.Car          `json:"car,omitempty"`
+	Input       *protocol.Input        `json:"-"`
 	Type        string                 `json:"type"`
 	Tick        uint32                 `json:"tick"`
 	TimeUs      uint64                 `json:"timeUs"`
@@ -78,26 +79,27 @@ type seatReset struct {
 	generation, sequence uint32
 }
 type Engine struct {
-	segments    []physicalSegment
-	frozen      *State
-	resets      [2]*seatReset
-	group       *eventGroup
-	committed   *State
-	held        []Observation
-	consumption map[uint32]uint8
-	tracks      [2]*track.Multiplayer
-	context     protocol.Context
-	connections [2]protocol.Connection
-	identities  [2]protocol.Identity
-	roundID     uint32
-	state       State
-	wallTime    float64
-	pending     []queued
-	releases    []Observation
-	sequences   [2]uint32
-	tokens      [2]float64
-	connected   [2]bool
-	order       uint32
+	segments     []physicalSegment
+	frozen       *State
+	resets       [2]*seatReset
+	group        *eventGroup
+	committed    *State
+	held         []Observation
+	consumption  map[uint32]uint8
+	tracks       [2]*track.Multiplayer
+	context      protocol.Context
+	connections  [2]protocol.Connection
+	identities   [2]protocol.Identity
+	roundID      uint32
+	state        State
+	wallTime     float64
+	pending      []queued
+	inputSources [2]func(uint64, State) (protocol.Input, bool)
+	releases     []Observation
+	sequences    [2]uint32
+	tokens       [2]float64
+	connected    [2]bool
+	order        uint32
 }
 
 func CanonicalTime(seconds float64) (uint64, error) {
@@ -371,6 +373,7 @@ func (e *Engine) apply(timeUs uint64, events *[]Observation) {
 		event := e.event("input", q.seat, timeUs)
 		sequence := input.Sequence
 		event.Sequence = &sequence
+		event.Input = &input
 		event.Disposition = disposition
 		*events = append(*events, event)
 		if disposition == "accepted" {
@@ -530,6 +533,7 @@ func (e *Engine) advance(seconds float64, stopping bool) ([]Observation, error) 
 		}
 		e.boundaries(uint64(math.Floor(time*1e6)), &events)
 		applicationUs, _ := CanonicalTime(time)
+		e.pollInputSources(applicationUs, before)
 		e.apply(applicationUs, &events)
 		for time < end {
 			for seat := range e.state.Cars {

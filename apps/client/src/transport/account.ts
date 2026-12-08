@@ -45,6 +45,7 @@ export interface RaceHistoryEntry {
   startedAt: string;
   result: "win" | "loss" | "tie";
   opponent: string;
+  opponentBot?: boolean;
 }
 export interface RaceHistoryPage {
   races: RaceHistoryEntry[];

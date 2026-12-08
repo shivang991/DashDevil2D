@@ -14,7 +14,7 @@ const createAccount = (page: Page, username: string) =>
   }, username);
 
 async function loginDriver(page: Page, username: string) {
-  await page.getByRole("button", { name: "Login to play multiplayer" }).click();
+  await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByLabel("Username", { exact: true }).fill(username);
   await page.getByLabel("Password", { exact: true }).fill("123456");
   await page.getByRole("button", { name: "Login", exact: true }).click();

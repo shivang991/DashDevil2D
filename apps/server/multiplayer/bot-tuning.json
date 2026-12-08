@@ -1,0 +1,6 @@
+{
+  "reactionMs": 250,
+  "accuracy": 0.93,
+  "aggression": 0.65,
+  "mistakeProbability": 0.08
+}

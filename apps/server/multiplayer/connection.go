@@ -202,6 +202,10 @@ func (s *Server) broadcast(r *room) {
 }
 func (connection *connection) roomCommand(command p.RoomCommand) error {
 	s := connection.server
+	var tuning botTuningRead
+	if command.Command == p.RoomCommandCodeStart {
+		tuning = readBotTuning(s.config.BotTuningPath)
+	}
 	s.mu.Lock()
 	participant := connection.seat
 	r := participant.room
@@ -375,6 +379,10 @@ func (connection *connection) roomCommand(command p.RoomCommand) error {
 			s.cancelCountdownLocked(r)
 			s.mu.Unlock()
 			return e
+		}
+		if botMatch {
+			s.botTuning.accept(tuning, s.config.Logger)
+			setBotDriver(r, 1-participant.index, s.botTuning)
 		}
 		for _, other := range r.seats {
 			if other.bot {

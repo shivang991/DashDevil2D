@@ -10,6 +10,7 @@ const test = process.argv.includes("--test");
 const chat = process.argv.includes("--chat");
 const admin = process.argv.includes("--admin");
 const accounts = process.argv.includes("--accounts");
+const bots = process.argv.includes("--bots");
 const dense = process.argv.includes("--dense");
 const failures = process.argv.includes("--failures");
 const responsibility = process.argv.includes("--responsibility");
@@ -28,6 +29,7 @@ const rooms =
   chat ||
   admin ||
   accounts ||
+  bots ||
   dense ||
   failures ||
   responsibility ||
@@ -293,7 +295,7 @@ const server = spawn(
     ...(responsibility
       ? ["--road-rage-config", path.join(root, "infra/responsibility-track.json")]
       : []),
-    ...(rage
+    ...(rage || bots
       ? [
           "--road-rage-config",
           path.join(root, "infra/road-rage-track.json"),
@@ -372,10 +374,11 @@ const env = {
   DASHDEVIL_OBJECT_TESTS: objects ? "1" : "",
   DASHDEVIL_HEART_TESTS: hearts ? "1" : "",
   DASHDEVIL_RACE_TESTS: race ? "1" : "",
-  DASHDEVIL_ROOM_TESTS: rooms ? "1" : "",
+  DASHDEVIL_ROOM_TESTS: rooms && !bots ? "1" : "",
   DASHDEVIL_CHAT_TESTS: chat ? "1" : "",
   DASHDEVIL_ADMIN_TESTS: admin ? "1" : "",
   DASHDEVIL_ACCOUNT_TESTS: accounts ? "1" : "",
+  DASHDEVIL_BOT_TESTS: bots ? "1" : "",
   DASHDEVIL_TEST_ACCOUNT_PASSWORD: testPassword,
   DASHDEVIL_TRANSPORT_CONFIG: configPath,
   DASHDEVIL_HTTPS_CERT: httpsCert,

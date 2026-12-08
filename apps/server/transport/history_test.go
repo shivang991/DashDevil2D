@@ -23,7 +23,7 @@ type historyFixture struct {
 	seq     [2]uint32
 }
 
-func historyLobby(t *testing.T, mode p.Mode, overrides string) *historyFixture {
+func newHistoryFixture(t *testing.T, mode p.Mode, overrides string) *historyFixture {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "history.sqlite")
 	store, err := accounts.Open(path)
@@ -51,29 +51,44 @@ func historyLobby(t *testing.T, mode p.Mode, overrides string) *historyFixture {
 	}
 	s, c, roots := configuredServer(t, config)
 	c.Jar, _ = cookiejar.New(nil)
-	if status, _, _ := accountRequest(t, s, c, "POST", "/login", `{"username":"History_Driver","password":"password"}`, origin); status != 200 {
+	return &historyFixture{activeLifecycleRoom: activeLifecycleRoom{server: s, client: c, roots: roots, advance: advance}, db: db, store: store}
+}
+
+func (f *historyFixture) signIn(t *testing.T) {
+	t.Helper()
+	if status, _, _ := accountRequest(t, f.server, f.client, "POST", "/login", `{"username":"History_Driver","password":"password"}`, origin); status != 200 {
 		t.Fatal(status)
 	}
-	if status, _, _ := accountRequest(t, s, c, "POST", "/password", `{"password":"new password"}`, origin); status != 200 {
+	if status, _, _ := accountRequest(t, f.server, f.client, "POST", "/password", `{"password":"new password"}`, origin); status != 200 {
 		t.Fatal(status)
 	}
-	f := &historyFixture{activeLifecycleRoom: activeLifecycleRoom{server: s, client: c, roots: roots, advance: advance}, db: db, store: store}
+}
+
+func (f *historyFixture) pair(t *testing.T, seat int, admission p.Admission) {
+	t.Helper()
+	f.admissions[seat] = admission
+	f.outcomes[seat] = make(chan p.Outcome, 4)
+	f.writers[seat] = make(chan io.Writer, 1)
+	f.sockets[seat], f.games[seat] = observedPair(t, f.server, f.roots, admission, true, func(record any) {
+		switch value := record.(type) {
+		case p.Outcome:
+			f.outcomes[seat] <- value
+		case io.Writer:
+			f.writers[seat] <- value
+		}
+	})
+}
+
+func historyLobby(t *testing.T, mode p.Mode, overrides string) *historyFixture {
+	t.Helper()
+	f := newHistoryFixture(t, mode, overrides)
+	f.signIn(t)
 	for i, operation := range []p.AdmissionOperation{p.AdmissionOperationCreate, p.AdmissionOperationJoin} {
-		_, v, code := admitWithCode(t, s, c, p.AdmissionRequest{Version: p.ProtocolVersion, Operation: operation, Code: f.code, Name: "ignored"}, origin)
+		_, v, code := admitWithCode(t, f.server, f.client, p.AdmissionRequest{Version: p.ProtocolVersion, Operation: operation, Code: f.code, Name: "ignored"}, origin)
 		if i == 0 {
 			f.code = code
 		}
-		f.admissions[i] = v.(p.Admission)
-		f.outcomes[i] = make(chan p.Outcome, 4)
-		f.writers[i] = make(chan io.Writer, 1)
-		f.sockets[i], f.games[i] = observedPair(t, s, roots, f.admissions[i], true, func(record any) {
-			switch value := record.(type) {
-			case p.Outcome:
-				f.outcomes[i] <- value
-			case io.Writer:
-				f.writers[i] <- value
-			}
-		})
+		f.pair(t, i, v.(p.Admission))
 	}
 	f.state = roomState(t, f.sockets[0], func(r p.RoomState) bool { return r.Seats[1].Flags&1 != 0 })
 	if mode != p.ModeDragRace {
@@ -399,4 +414,71 @@ func TestRaceHistoryStoresGameplayWinFromAuthority(t *testing.T) {
 		t.Fatalf("gameplay win: %+v", outcome)
 	}
 	assertStoredOutcome(t, f, p.ModeDragRace, outcome, 1)
+}
+
+func TestRaceHistoryTransportBotPractice(t *testing.T) {
+	for _, account := range []string{"signed-in", "guest"} {
+		t.Run(account, func(t *testing.T) {
+			f := newHistoryFixture(t, p.ModeRoadRage, `{"gameplay":{"timeLimit":1,"tickRate":1,"initialClearDistance":0,"obstacleWeight":0,"emptyWeight":1},"operational":{"simulationLagThreshold":10}}`)
+			if account == "signed-in" {
+				f.signIn(t)
+			}
+			status, value, _ := admitWithCode(t, f.server, f.client, p.AdmissionRequest{
+				Version: p.ProtocolVersion, Operation: p.AdmissionOperationCreate, Name: "ignored",
+			}, origin, uint8(p.ModeRoadRage))
+			admission, ok := value.(p.Admission)
+			if !ok {
+				t.Fatalf("create practice room: %d %+v", status, value)
+			}
+			f.pair(t, 0, admission)
+			f.command(t, 0, p.RoomCommandCodeFocus, uint8(p.ModeRoadRage), 1)
+			f.command(t, 0, p.RoomCommandCodeSummonBot, uint8(p.ModeRoadRage), 0)
+			botName := f.state.Seats[1].Name
+			if botName == "" {
+				t.Fatal("summoned opponent has no name")
+			}
+			f.command(t, 0, p.RoomCommandCodeStart, uint8(p.ModeRoadRage), 0)
+			time.Sleep(40 * time.Millisecond) // allow the reliable baseline acknowledgement
+			f.advance(3 * time.Second)
+			f.state = roomState(t, f.sockets[0], func(r p.RoomState) bool { return r.Phase == p.RoomPhaseActive })
+			f.advance(2 * time.Second)
+			outcome := receiveOutcome(t, f.outcomes[0])
+			if outcome.Reason != p.OutcomeReasonDeadline {
+				t.Fatalf("practice did not finish normally: %+v", outcome)
+			}
+			if account == "guest" {
+				waitHistoryCount(t, f.db, `SELECT COUNT(*) FROM race_history`, 0)
+				f.signIn(t)
+			} else {
+				waitHistoryCount(t, f.db, `SELECT COUNT(*) FROM race_history WHERE ended_at IS NOT NULL`, 1)
+			}
+			status, history, _ := accountRequest(t, f.server, f.client, "GET", "/history", "", origin)
+			if status != 200 {
+				t.Fatalf("history request: %d %v", status, history)
+			}
+			races := history["races"].([]any)
+			if account == "guest" {
+				if len(races) != 0 {
+					t.Fatalf("guest practice appeared after login: %v", races)
+				}
+				return
+			}
+			if len(races) != 1 {
+				t.Fatalf("signed-in history: %v", races)
+			}
+			race := races[0].(map[string]any)
+			result := map[p.OutcomeResult]string{
+				p.OutcomeResultPlayer1Win: "win",
+				p.OutcomeResultPlayer2Win: "loss",
+				p.OutcomeResultTie:        "tie",
+			}[outcome.Result]
+			if race["opponent"] != botName || race["opponentBot"] != true || race["result"] != result {
+				t.Fatalf("signed-in practice entry: %v", race)
+			}
+			status, chat, _ := accountRequest(t, f.server, f.client, "POST", "/chat/sync", `{"activity":"Active"}`, origin)
+			if status != 200 || len(chat["suggested"].([]any)) != 0 {
+				t.Fatalf("chat suggestions after practice: %d %v", status, chat)
+			}
+		})
+	}
 }

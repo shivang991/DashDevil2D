@@ -32,9 +32,12 @@ export class MultiplayerRaceDrawing {
   private readonly context: Context;
   private readonly local: number;
 
-  constructor(context: Context, local: number) {
+  private readonly bot: boolean;
+
+  constructor(context: Context, local: number, bot = false) {
     this.context = context;
     this.local = local;
+    this.bot = bot;
   }
 
   draw(
@@ -59,6 +62,7 @@ export class MultiplayerRaceDrawing {
       ctx.scale(zoom, zoom);
       ctx.translate(-x, -y);
     }
+    const opponentLabel = this.bot ? "BOT" : "Rival";
     const camera = view.renderedCars[local].progress;
     // Never expose road beyond the generation horizon; scale positions and extents
     // consistently so both contact edges remain aligned.
@@ -188,13 +192,21 @@ export class MultiplayerRaceDrawing {
           ctx.fillStyle = "#fff";
           ctx.font = "14px sans-serif";
           ctx.textAlign = "center";
-          ctx.fillText(cy < height / 2 ? "▲ Rival" : "▼ Rival", barX + barWidth / 2, barY - 8);
+          ctx.fillText(
+            `${cy < height / 2 ? "▲" : "▼"} ${opponentLabel}`,
+            barX + barWidth / 2,
+            barY - 8,
+          );
         }
       }
       ctx.fillStyle = "white";
       ctx.font = "14px sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(seat === local ? "You" : "Rival", x, cy + (g.carHeight * roadScale) / 2 + 20);
+      ctx.fillText(
+        seat === local ? "You" : opponentLabel,
+        x,
+        cy + (g.carHeight * roadScale) / 2 + 20,
+      );
     });
     if (close > 0) ctx.restore();
   }
