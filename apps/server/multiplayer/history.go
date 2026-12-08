@@ -16,6 +16,7 @@ type historyWrite struct {
 	id, mode string
 	started  time.Time
 	accounts [2]int64
+	bots     [2]string
 	final    *accounts.RaceFinal
 }
 
@@ -23,18 +24,26 @@ func (s *Server) startHistoryLocked(r *room) {
 	if s.config.Accounts == nil || s.config.Diagnostic {
 		return
 	}
-	// The random process prefix plus monotonic round counter survives restarts
-	// without depending on reusable room codes or protocol IDs.
-	s.historySequence++
-	r.historyID = s.historyPrefix + "-" + strconv.FormatUint(s.historySequence, 10)
-	r.historyStarting = true
-	w := historyWrite{roomID: r.id, roundID: r.roundID, id: r.historyID, mode: "drag-race", started: s.start.Add(time.Duration(r.startUs) * time.Microsecond)}
+	w := historyWrite{roomID: r.id, roundID: r.roundID, mode: "drag-race", started: s.start.Add(time.Duration(r.startUs) * time.Microsecond)}
 	if r.mode == p.ModeRoadRage {
 		w.mode = "road-rage"
 	}
 	for i, seat := range r.seats {
-		w.accounts[i] = seat.accountID
+		if seat.bot {
+			w.bots[i] = seat.name
+		} else {
+			w.accounts[i] = seat.accountID
+		}
 	}
+	if w.accounts == [2]int64{} {
+		return
+	}
+	// The random process prefix plus monotonic round counter survives restarts
+	// without depending on reusable room codes or protocol IDs.
+	s.historySequence++
+	w.id = s.historyPrefix + "-" + strconv.FormatUint(s.historySequence, 10)
+	r.historyID = w.id
+	r.historyStarting = true
 	s.historyWrites = append(s.historyWrites, w)
 }
 
@@ -63,7 +72,11 @@ func (s *Server) flushHistory() bool {
 		s.mu.Unlock()
 		var err error
 		if w.final == nil {
-			err = s.config.Accounts.StartRace(w.id, w.mode, w.started, w.accounts)
+			var participants [2]accounts.RaceParticipant
+			for i := range participants {
+				participants[i] = accounts.RaceParticipant{AccountID: w.accounts[i], BotName: w.bots[i]}
+			}
+			err = s.config.Accounts.StartRaceWithParticipants(w.id, w.mode, w.started, participants)
 		} else {
 			err = s.config.Accounts.FinishRace(w.id, *w.final)
 		}

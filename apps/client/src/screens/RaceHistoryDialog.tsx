@@ -1,3 +1,4 @@
+import { BotBadge } from "@/components/BotBadge";
 import { Button } from "@/components/ui/button";
 import { InlineFeedback } from "@/components/ui/inline-feedback";
 import { useEffect, useState } from "react";
@@ -70,7 +71,9 @@ function History() {
                     {race.result === "win" ? "Win" : race.result === "loss" ? "Loss" : "Tie"}
                   </span>
                 </div>
-                <p className="text-sm break-words">vs {race.opponent}</p>
+                <p className="text-sm break-words">
+                  vs {race.opponent} {race.opponentBot && <BotBadge />}
+                </p>
                 <time className="text-xs text-neutral-400" dateTime={race.startedAt}>
                   {new Date(race.startedAt).toLocaleString()}
                 </time>

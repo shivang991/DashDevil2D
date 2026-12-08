@@ -18,6 +18,15 @@ test("history loads on open, paginates, retries, and resets on reopen", async ()
           result: "win",
           opponent: "Rival",
         },
+        {
+          id: "bot-race",
+          seat: 0,
+          mode: "road-rage",
+          startedAt: "2026-10-31T12:00:00Z",
+          result: "loss",
+          opponent: "Rivet",
+          opponentBot: true,
+        },
       ],
       hasNext: true,
     })
@@ -39,6 +48,13 @@ test("history loads on open, paginates, retries, and resets on reopen", async ()
     await click("Race History");
     expect(document.body.textContent).toContain("vs Rival");
     expect(document.body.textContent).toContain("Win");
+    const races = [...document.querySelectorAll("li")];
+    expect(races.find((race) => race.textContent?.includes("vs Rivet"))?.textContent).toContain(
+      "BOT",
+    );
+    expect(races.find((race) => race.textContent?.includes("vs Rival"))?.textContent).not.toContain(
+      "BOT",
+    );
     await click("Next");
     expect(history).toHaveBeenLastCalledWith(1);
     expect(document.body.textContent).toContain("Unavailable");
