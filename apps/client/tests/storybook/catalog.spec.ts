@@ -224,14 +224,88 @@ test("Race reconnect banner is concise", async ({ page }) => {
   await expect(page.getByRole("alert")).toHaveText("Reconnecting");
 });
 
-test("Ready guest can cancel through Waiting for host button", async ({ page }) => {
-  await page.goto("/iframe.html?id=screens-multiplayer--guest-readiness-toggle&viewMode=story");
-  await page.getByRole("button", { name: "Waiting for host.", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Ready", exact: true })).toBeEnabled();
-  await page.getByRole("button", { name: "Ready", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Waiting for host.", exact: true })).toBeEnabled();
-  await expect(page.getByText("Both players must be connected and ready to start.")).toHaveCount(0);
-});
+for (const viewport of [
+  { width: 1280, height: 900 },
+  { width: 390, height: 844 },
+]) {
+  test(`Multiplayer selection and both lobbies at ${viewport.width}px`, async ({
+    page,
+    context,
+  }, info) => {
+    await page.setViewportSize(viewport);
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    for (const story of ["entry", "ready-to-start", "road-rage-lobby"]) {
+      await page.goto(`/iframe.html?id=screens-multiplayer--${story}&viewMode=story`);
+      const road = page.getByRole("button", { name: "Road Rage" });
+      const drag = page.getByRole("button", { name: "Drag Race" });
+      await expect(road).toBeVisible();
+      expect((await road.boundingBox())!.x).toBeLessThan((await drag.boundingBox())!.x);
+      if (story === "entry") {
+        await expect(page.getByRole("button", { name: "Create Room" })).toBeEnabled();
+        await expect(page.getByRole("button", { name: "Join Room" })).toBeEnabled();
+      } else {
+        await expect(page.getByRole("heading", { name: "Multiplayer / Room Lobby" })).toBeVisible();
+        await expect(page.getByTestId("room-code")).toHaveText("1234");
+        await expect(page.getByRole("button", { name: "Start round" })).toBeEnabled();
+        await page.getByRole("button", { name: "Copy room code" }).click();
+        await expect(page.getByText("Copied", { exact: true })).toBeVisible();
+        if (story === "road-rage-lobby") {
+          const hostName = page.getByRole("listitem").first().locator('[tabindex="0"]');
+          await hostName.focus();
+          await expect(hostName).toBeFocused();
+          await expect(
+            hostName.getByText("Host_With_A_Very_Long_Username", { exact: true }),
+          ).toBeVisible();
+        }
+      }
+      await page.screenshot({ path: info.outputPath(`${story}.png`), fullPage: true });
+    }
+  });
+}
+
+for (const viewport of [
+  { width: 1280, height: 900 },
+  { width: 390, height: 844 },
+  { width: 667, height: 320 },
+  { width: 280, height: 568 },
+]) {
+  test(`Guest lobby stays stable at ${viewport.width}×${viewport.height}`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/iframe.html?id=screens-multiplayer--guest-readiness-toggle&viewMode=story");
+    const leave = page.getByRole("button", { name: "Leave", exact: true });
+    const modes = page.getByRole("group", { name: "Multiplayer mode" });
+    const code = page.getByTestId("room-code");
+    const players = page.getByRole("list", { name: "Players" });
+    const waiting = page.getByRole("button", { name: "Waiting for host", exact: true });
+    const ready = page.getByRole("button", { name: "Ready", exact: true });
+    const cancel = page.getByRole("button", { name: "Cancel Ready", exact: true });
+    await expect(waiting).toBeDisabled();
+    await expect(page.getByText("The host starts the round.")).toBeVisible();
+    await cancel.scrollIntoViewIfNeeded();
+    const containers = [leave, modes, code, players];
+    await page.screenshot({ path: info.outputPath("guest-ready.png"), fullPage: true });
+    await cancel.click();
+    await expect(ready).toBeEnabled();
+    await expect(cancel).toHaveCount(0);
+    // Account for scroll clamping when the Cancel Ready row disappears.
+    const documentBoxes = async (elements: typeof containers) =>
+      Promise.all(
+        elements.map(async (element) => {
+          const box = (await element.boundingBox())!;
+          return { ...box, y: box.y + (await page.evaluate(() => window.scrollY)) };
+        }),
+      );
+    const unready = await documentBoxes([...containers, ready]);
+    await page.screenshot({ path: info.outputPath("guest-unready.png"), fullPage: true });
+    await ready.click();
+    await expect(waiting).toBeDisabled();
+    await expect(cancel).toBeEnabled();
+    expect(await documentBoxes([...containers, waiting])).toEqual(unready);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
+  });
+}
 
 test("Round progresses through menu while driving requires a fresh press", async ({ page }) => {
   await page.goto("/iframe.html?id=screens-multiplayer--advancing-race&viewMode=story");

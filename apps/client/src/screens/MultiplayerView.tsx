@@ -30,7 +30,8 @@ import type {
   PairedConnection,
   PairedState,
 } from "@/game/multiplayer/PairedConnection";
-import { ChatVisibility } from "@/components/Chat";
+import { SoundControl } from "@/components/AppHeader";
+import { ChatVisibility, MultiplayerChatControl } from "@/components/Chat";
 import { Avatar } from "@/components/Avatar";
 import { RoundResult } from "@/components/RoundResult";
 import { Button } from "@/components/ui/button";
@@ -83,7 +84,6 @@ export function MultiplayerView({
   const [copy, setCopy] = useState("");
   const [joinOpen, setJoinOpen] = useState(state?.pending === "Joining room");
   const [confirmLeave, setConfirmLeave] = useState(false);
-  const backButton = useRef<HTMLButtonElement>(null);
   const joinButton = useRef<HTMLButtonElement>(null);
   const main = useRef<HTMLElement>(null);
   const room = state?.room;
@@ -235,6 +235,7 @@ export function MultiplayerView({
     actions?.leave();
     setConfirmLeave(false);
   };
+  const startReady = ready && host && canStart;
   const toggleReady = () =>
     actions?.command(
       RoomCommandCodeReady,
@@ -260,7 +261,7 @@ export function MultiplayerView({
       className={
         race
           ? "flex h-[var(--app-page-height,100dvh)] items-center justify-center overflow-hidden px-3 py-[clamp(8px,2vh,24px)] bg-neutral-950 text-white"
-          : "grid min-h-[var(--app-page-height,100dvh)] place-items-center bg-neutral-950 px-5 py-8 text-neutral-50 [@media(max-width:520px)]:px-4 [@media(max-width:520px)]:py-6"
+          : "multiplayer-menu flex min-h-dvh justify-center bg-neutral-950 px-4 text-neutral-50"
       }
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.repeat || event.defaultPrevented) return;
@@ -276,7 +277,8 @@ export function MultiplayerView({
       }}
     >
       <ChatVisibility
-        visible={!race || Boolean(resultKey && readyResult === resultKey)}
+        visible={!race}
+        gameplay={Boolean(race)}
         playing={Boolean(countdown || active)}
         pending={pending}
         admissionFailure={
@@ -288,84 +290,94 @@ export function MultiplayerView({
         className={
           race
             ? "flex h-[min(100%,calc(min(560px,100vw_-_48px)*15/14_+_150px))] min-h-0 w-full max-w-[608px] flex-col gap-2 rounded-[24px] border border-neutral-700 p-[clamp(10px,2vw,22px)] has-[.multiplayer-debug]:h-[min(100%,calc(min(560px,100vw_-_48px)*15/14_+_270px))]"
-            : "flex w-[min(100%,640px)] flex-col gap-6"
+            : `flex w-full min-w-0 flex-col ${inRoom ? "max-w-[640px] gap-4" : "max-w-[600px] gap-[clamp(18px,5vw,42px)]"}`
         }
       >
         {!race && (
           <>
-            <h1 className="sr-only">Multiplayer</h1>
-            {!inRoom && (
-              <div className="flex items-center justify-center gap-2 text-[12px] text-neutral-400 wrap-anywhere">
-                <Avatar username={playerName} avatar={playerAvatar} className="size-7" />
-                <span>{playerName}</span>
-              </div>
-            )}
-            <header className="flex items-center gap-5 [@media(max-width:520px)]:gap-1">
-              <Button
-                variant="ghost"
-                size="bare"
-                ref={backButton}
+            <header className={inRoom ? "multiplayer-header lobby-header" : "multiplayer-header"}>
+              <button
                 type="button"
-                className="grid h-14 flex-[0_0_44px] place-items-center rounded-[12px] text-neutral-400 enabled:hover:bg-neutral-800 enabled:hover:text-neutral-50 [@media(max-width:520px)]:basis-9 [&_svg]:size-8 [&_svg]:stroke-[1.5]"
+                className="header-icon-button text-neutral-300"
                 aria-label={inRoom ? "Leave" : "Back"}
                 disabled={!inRoom && pending}
                 onClick={inRoom ? requestLeave : onBack}
               >
                 <ChevronLeft aria-hidden="true" />
-              </Button>
-              <div
-                className="grid min-w-0 flex-1 grid-cols-2 items-center gap-2"
-                role="group"
-                aria-label="Multiplayer mode"
-              >
-                {([2, 1] as const).map((value) => (
-                  <Button
-                    variant="ghost"
-                    size="bare"
-                    key={value}
-                    type="button"
-                    className="mode-selector relative whitespace-normal min-h-[154px] scale-[0.86] rounded-[20px] border border-neutral-700 bg-neutral-900 px-3 py-5 font-heading text-[clamp(23px,4vw,32px)] leading-[1.2] font-light text-neutral-50 opacity-75 aria-pressed:scale-100 aria-pressed:border-neutral-400 aria-pressed:opacity-100 [@media(max-width:520px)]:min-h-[120px] [@media(max-width:520px)]:rounded-[16px] [@media(max-width:520px)]:px-2 [@media(max-width:520px)]:py-4 [@media(max-width:520px)]:text-[23px] [&_svg]:absolute [&_svg]:bottom-3 [&_svg]:left-[calc(50%_-_6px)] [&_svg]:size-3 [&_svg]:text-neutral-400"
-                    aria-label={modeName(value)}
-                    aria-pressed={shownMode === value}
-                    disabled={
-                      inRoom ? !host || !eligible || room!.phase !== RoomPhaseLobby : pending
-                    }
-                    onClick={() => {
-                      if (shownMode === value) return;
-                      if (inRoom)
-                        actions?.command(
-                          RoomCommandCodeSelectMode,
-                          value,
-                          WireBooleanFalse,
-                          "Changing mode",
-                        );
-                      else {
-                        setSelectedMode(value);
-                        onModeChange?.(value);
-                      }
-                    }}
-                  >
-                    <span
-                      className="sr-only"
-                      data-testid={shownMode === value ? "selected-mode" : undefined}
-                    >
-                      {modeName(value)}
-                    </span>
-                    <img
-                      src={`${import.meta.env.BASE_URL}images/branding/${value === ModeRoadRage ? "road-rage" : "drag-race"}-logo.png`}
-                      alt=""
-                      className="mx-auto h-[112px] w-full object-contain [image-rendering:pixelated] [@media(max-width:520px)]:h-[88px]"
+              </button>
+              {!inRoom && (
+                <>
+                  <div className="flex min-w-0 items-center justify-center gap-2 text-sm">
+                    <Avatar
+                      username={playerName}
+                      avatar={playerAvatar}
+                      className="size-8 text-xs shrink-0"
                     />
-                    <span className="mode-caption" aria-hidden="true">
-                      {value === ModeRoadRage
-                        ? "Be the malice or someone's victim"
-                        : "Be #1 to finish a tormented track"}
+                    <span className="truncate" title={playerName}>
+                      {playerName}
                     </span>
-                    {inRoom && !host && shownMode === value && <LockKeyhole aria-hidden="true" />}
-                  </Button>
-                ))}
+                  </div>
+                </>
+              )}
+              <div className="flex items-center justify-end" role="group" aria-label="App controls">
+                <SoundControl />
+                <MultiplayerChatControl />
               </div>
             </header>
+            <div
+              className="grid min-w-0 grid-cols-2 items-stretch gap-3"
+              role="group"
+              aria-label="Multiplayer mode"
+            >
+              {([2, 1] as const).map((value) => (
+                <Button
+                  variant="ghost"
+                  size="bare"
+                  key={value}
+                  type="button"
+                  className="mode-selector relative whitespace-normal min-h-[154px] rounded-[20px] border border-neutral-700 bg-neutral-900 px-3 py-5 font-heading text-[clamp(23px,4vw,32px)] leading-[1.2] font-light text-neutral-50 opacity-75 aria-pressed:border-neutral-400 aria-pressed:opacity-100 [@media(max-width:520px)]:min-h-[120px] [@media(max-width:520px)]:rounded-[16px] [@media(max-width:520px)]:px-2 [@media(max-width:520px)]:py-4 [@media(max-width:520px)]:text-[23px] [&_svg]:absolute [&_svg]:top-3 [&_svg]:right-3 [&_svg]:size-3 [&_svg]:text-neutral-400"
+                  aria-label={modeName(value)}
+                  aria-describedby={`multiplayer-mode-caption-${value}`}
+                  aria-pressed={shownMode === value}
+                  disabled={inRoom ? !host || !eligible || room!.phase !== RoomPhaseLobby : pending}
+                  onClick={() => {
+                    if (shownMode === value) return;
+                    if (inRoom)
+                      actions?.command(
+                        RoomCommandCodeSelectMode,
+                        value,
+                        WireBooleanFalse,
+                        "Changing mode",
+                      );
+                    else {
+                      setSelectedMode(value);
+                      onModeChange?.(value);
+                    }
+                  }}
+                >
+                  <span
+                    className="sr-only"
+                    data-testid={shownMode === value ? "selected-mode" : undefined}
+                  >
+                    {modeName(value)}
+                  </span>
+                  <img
+                    src={`${import.meta.env.BASE_URL}images/branding/${value === ModeRoadRage ? "road-rage" : "drag-race"}-logo.png`}
+                    alt=""
+                    className="mx-auto h-24 w-full object-contain [image-rendering:pixelated] [@media(max-width:520px)]:h-20"
+                  />
+                  <span
+                    id={`multiplayer-mode-caption-${value}`}
+                    className="text-xs text-neutral-400 font-sans"
+                  >
+                    {value === ModeRoadRage
+                      ? "Be the malice or someone's victim"
+                      : "Be #1 to finish a tormented track"}
+                  </span>
+                  {inRoom && !host && shownMode === value && <LockKeyhole aria-hidden="true" />}
+                </Button>
+              ))}
+            </div>
           </>
         )}
         {!inRoom ? (
@@ -376,30 +388,46 @@ export function MultiplayerView({
                 alt=""
               />
             </div>
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-col">
               <Button
                 variant="multiplayer"
                 size="multiplayer"
+                aria-label={state?.pending === "Creating room" ? "Creating…" : "Create Room"}
+                aria-describedby="create-room-caption"
                 disabled={!state || pending}
                 onClick={() => void actions?.connect(AdmissionOperationCreate, "", selectedMode)}
               >
-                {state?.pending === "Creating room" ? (
-                  <>
-                    <Loader size="sm" />
-                    Creating…
-                  </>
-                ) : (
-                  "Create Room"
-                )}
+                <span className="min-w-0 text-left text-xl">
+                  <span className="flex items-center gap-2">
+                    {state?.pending === "Creating room" && <Loader size="sm" />}
+                    {state?.pending === "Creating room" ? "Creating…" : "Create Room"}
+                  </span>
+                  <span
+                    id="create-room-caption"
+                    className="block normal-case text-xs text-neutral-600 font-sans"
+                  >
+                    Host your lobby. Invite a fellow omen.
+                  </span>
+                </span>
               </Button>
               <Button
                 ref={joinButton}
                 variant="multiplayer"
                 size="multiplayer"
+                aria-label="Join Room"
+                aria-describedby="join-room-caption"
                 disabled={!state || pending}
                 onClick={() => setJoinOpen(true)}
               >
-                Join Room
+                <span className="min-w-0 text-left text-xl">
+                  Join Room
+                  <span
+                    id="join-room-caption"
+                    className="mode-caption block normal-case text-xs text-neutral-600 font-sans"
+                  >
+                    Got a code? Complete the ritual here.
+                  </span>
+                </span>
               </Button>
             </div>
           </div>
@@ -407,72 +435,28 @@ export function MultiplayerView({
           <>
             {!race && (
               <>
-                <div className="joined-players flex items-center justify-between gap-6 pt-[30px] pb-3 max-sm:flex-col max-sm:items-stretch max-sm:gap-7 max-sm:pt-3">
-                  <ul
-                    className="flex min-w-0 flex-1 flex-col items-stretch gap-[18px] sm:flex-row sm:items-center"
-                    aria-label="Players"
-                  >
-                    {[room!.host, 1 - room!.host].map((index, position) => {
-                      const seat = room!.seats[index];
-                      return (
-                        <li key={index} className="flex min-w-0 flex-1 items-center gap-[18px]">
-                          {position === 1 && (
-                            <span
-                              className="hidden font-heading text-[20px] text-neutral-400 sm:block"
-                              aria-hidden="true"
-                            >
-                              vs
-                            </span>
-                          )}
-                          {seat.session > 0 && <Avatar username={seat.name} avatar={seat.avatar} />}
-                          <div className="flex min-w-0 flex-col gap-2">
-                            <span className="flex min-w-0 items-center gap-1.5 text-[14px] leading-[1.7] [@media(max-width:520px)]:text-[12px]">
-                              {seat.session > 0 && Boolean(seat.flags & SeatFlagsReady) && (
-                                <Check className="size-4 shrink-0" aria-label="Ready" />
-                              )}
-                              <span
-                                className="min-w-0 wrap-anywhere"
-                                title={seat.name || "Waiting for player"}
-                              >
-                                {seat.session ? (
-                                  <>
-                                    {seat.name}
-                                    {index === local && (
-                                      <span className="text-[10px] whitespace-nowrap text-neutral-400">
-                                        {" "}
-                                        (You)
-                                      </span>
-                                    )}
-                                  </>
-                                ) : (
-                                  "??"
-                                )}
-                              </span>
-                            </span>
-                            <span className="text-[10px] leading-[1.6] text-neutral-400">
-                              {!seat.session
-                                ? "Waiting for player"
-                                : !(seat.flags & SeatFlagsConnected)
-                                  ? "Reconnecting…"
-                                  : seat.flags & SeatFlagsReady
-                                    ? "Ready"
-                                    : "Not ready"}
-                            </span>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  <div className="room-code-control relative shrink-0 max-sm:self-center">
-                    <div className="flex items-center rounded-[12px] border border-neutral-700 pl-4 [&>span]:font-heading [&>span]:text-[32px] [&>span]:tracking-[2px] [&>span]:select-all [&_svg]:size-4">
-                      <span data-testid="room-code" aria-label="Room code">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0 text-[11px] leading-4 text-neutral-400" role="status">
+                    <p data-testid="connection-state" className="hidden">
+                      {state?.status}
+                    </p>
+                    <p className="min-h-4">{state?.pending && `${state.pending}…`}</p>
+                  </div>
+                  <div className="room-code-control grid shrink-0 grid-cols-[auto_1fr] items-center gap-x-2 sm:gap-x-3">
+                    <p className="text-right text-[9px] uppercase tracking-widest text-neutral-400">
+                      Room code
+                    </p>
+                    <div className="flex items-center justify-between border border-neutral-700 pl-2 sm:pl-3 font-heading tracking-widest [&_svg]:size-4">
+                      <span
+                        className="select-all text-xl"
+                        data-testid="room-code"
+                        aria-label="Room code"
+                      >
                         {state?.code}
                       </span>
-                      <Button
-                        variant="ghost"
-                        size="bare"
+                      <button
                         type="button"
-                        className="grid min-h-12 w-11 place-items-center rounded-[10px] hover:bg-neutral-800"
+                        className="header-icon-button"
                         aria-label="Copy room code"
                         onClick={() => void copyCode()}
                       >
@@ -481,16 +465,65 @@ export function MultiplayerView({
                         ) : (
                           <Copy aria-hidden="true" />
                         )}
-                      </Button>
+                      </button>
                     </div>
-                    <span
-                      className="absolute top-[calc(100%_+_8px)] right-0 min-w-full max-w-[200px] text-center text-[10px] text-neutral-400"
+                    <p
+                      className="col-span-2 h-5 text-right text-[10px] leading-tight text-neutral-400"
                       role="status"
                     >
                       {copy}
-                    </span>
+                    </p>
                   </div>
                 </div>
+                <ul className="lobby-matchup" aria-label="Players">
+                  {[room!.host, 1 - room!.host].map((index) => {
+                    const seat = room!.seats[index];
+                    return (
+                      <li key={index} className="relative flex min-w-0 items-center gap-2 sm:gap-3">
+                        <div className="size-8 shrink-0 sm:size-10">
+                          {seat.session > 0 && (
+                            <Avatar
+                              username={seat.name}
+                              avatar={seat.avatar}
+                              className="size-full"
+                            />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex min-w-0 items-center gap-1 text-sm">
+                            <span
+                              className="lobby-player-name min-w-0 truncate"
+                              title={seat.session ? seat.name : undefined}
+                              tabIndex={seat.session ? 0 : undefined}
+                            >
+                              {seat.session ? seat.name : "??"}
+                              {seat.session > 0 && (
+                                <span className="lobby-full-name" aria-hidden="true">
+                                  {seat.name}
+                                </span>
+                              )}
+                            </span>
+                            {seat.session > 0 && index === local && (
+                              <span className="shrink-0 text-[10px] text-neutral-400">(You)</span>
+                            )}
+                          </div>
+                          <span className="flex min-h-8 items-start gap-1 text-[11px] leading-4 text-neutral-400">
+                            {seat.session > 0 && Boolean(seat.flags & SeatFlagsReady) && (
+                              <Check className="size-3 shrink-0" aria-hidden="true" />
+                            )}
+                            {!seat.session
+                              ? "Waiting for player"
+                              : !(seat.flags & SeatFlagsConnected)
+                                ? "Reconnecting…"
+                                : seat.flags & SeatFlagsReady
+                                  ? "Ready"
+                                  : "Not ready"}
+                          </span>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
               </>
             )}
             {race ? (
@@ -511,7 +544,7 @@ export function MultiplayerView({
                       {remaining}
                     </p>
                   )}
-                  <p data-testid="connection-state">
+                  <p data-testid="connection-state" className="hidden">
                     {!connected ? state?.status : countdown ? "Preparing round…" : "Synchronizing…"}
                   </p>
                   <Button variant="text" onClick={requestLeave}>
@@ -519,23 +552,16 @@ export function MultiplayerView({
                   </Button>
                 </div>
               )
-            ) : active ? (
-              <p>{installed ? "Players synchronized." : "Synchronizing…"}</p>
-            ) : waitingForOther ? (
-              <p className={multiplayerNote} role="status">
-                Waiting for other player to return…
-              </p>
             ) : (
-              <div className="mt-7 flex flex-col gap-3.5 [@media(max-width:520px)]:mt-3">
+              <div className="lobby-readiness">
                 <Button
                   variant="multiplayer"
                   size="multiplayer"
-                  className={
-                    host && canStart ? "compact-action border-neutral-50" : "compact-action"
-                  }
-                  disabled={!eligible || !focused || (ready && host && !canStart)}
+                  className="compact-action lobby-primary"
+                  aria-describedby="lobby-readiness-help"
+                  disabled={waitingForOther || !eligible || !focused || (ready && !startReady)}
                   onClick={
-                    host && canStart
+                    startReady
                       ? () =>
                           actions?.command(
                             RoomCommandCodeStart,
@@ -546,19 +572,35 @@ export function MultiplayerView({
                       : toggleReady
                   }
                 >
-                  {host && canStart
+                  {startReady
                     ? "Start round"
                     : ready
                       ? host
                         ? "Waiting for player…"
-                        : "Waiting for host."
+                        : "Waiting for host"
                       : "Ready"}
                 </Button>
-                {ready && host && (
+                <p id="lobby-readiness-help" className="lobby-readiness-help" role="status">
+                  {waitingForOther
+                    ? "Waiting for other player to return…"
+                    : !ready
+                      ? "Mark yourself ready for the starting line."
+                      : startReady
+                        ? "Both players are ready. Start the round."
+                        : host
+                          ? "Waiting for the other player to get ready."
+                          : "The host starts the round."}
+                </p>
+              </div>
+            )}
+            {!race && (
+              <div className="lobby-feedback">
+                {ready && !waitingForOther && (
                   <Button variant="text" disabled={!eligible} onClick={toggleReady}>
-                    Cancel ready
+                    Cancel Ready
                   </Button>
                 )}
+                {!pending && errorMessage}
               </div>
             )}
             {import.meta.env.VITE_MULTIPLAYER_DEBUG === "true" && (
@@ -599,13 +641,7 @@ export function MultiplayerView({
             )}
           </>
         )}
-        {!race && (
-          <div className="relative h-[144px] shrink-0" aria-label="Room messages">
-            <div className="absolute inset-0 overflow-y-auto">
-              {!showJoin && !pending && errorMessage}
-            </div>
-          </div>
-        )}
+        {!inRoom && !showJoin && !pending && errorMessage}
       </section>
       <MultiplayerDialog
         open={Boolean(resultKey && readyResult === resultKey)}
@@ -686,11 +722,7 @@ export function MultiplayerView({
                 value={code}
                 onChange={(event) => setCode(event.target.value.replace(/[^0-9]/g, ""))}
               />
-              <Button
-                variant="multiplayer"
-                size="lg"
-                disabled={!state || !/^\d{4}$/.test(code)}
-              >
+              <Button variant="multiplayer" size="lg" disabled={!state || !/^\d{4}$/.test(code)}>
                 Join Room
               </Button>
             </form>

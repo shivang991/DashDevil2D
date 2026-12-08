@@ -117,11 +117,7 @@ export function RaceHistoryDialog({
           Race History
         </DialogTrigger>
       )}
-      <DialogContent
-        title="Race History"
-        description="Your completed races, newest first."
-        onCloseAutoFocus={onCloseAutoFocus}
-      >
+      <DialogContent title="Race History" onCloseAutoFocus={onCloseAutoFocus}>
         {authenticated ? (
           <History />
         ) : (

@@ -279,11 +279,11 @@ test("round result stays over the race until this player returns, then waits in 
   expect(host.textContent).toContain("Ready");
 });
 
-test("guest readiness can be cancelled through Waiting for host", () => {
+test("guest readiness uses a dedicated cancel action", () => {
   const guest = { ...lobby, identity: { ...lobby.identity!, seat: 1 } };
   const props = renderMultiplayer({ state: guest });
-  expect(getButton("Waiting for host.").disabled).toBe(false);
-  clickButton("Waiting for host.");
+  expect(getButton("Waiting for host").disabled).toBe(true);
+  clickButton("Cancel Ready");
   expect(props.actions.command).toHaveBeenCalledWith(1, room.mode, 0, "Confirming readiness");
 });
 function escape() {
@@ -322,7 +322,7 @@ test("host start requires both ready and local focus; readiness remains reversib
   };
   const props = renderMultiplayer({ state: waiting });
   expect(getButton("Waiting for player…").disabled).toBe(true);
-  clickButton("Cancel ready");
+  clickButton("Cancel Ready");
   expect(props.actions.command).toHaveBeenCalledWith(1, 1, 0, "Confirming readiness");
   renderMultiplayer({ ...props, state: lobby });
   clickButton("Start round");
