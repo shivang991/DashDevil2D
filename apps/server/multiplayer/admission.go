@@ -34,7 +34,15 @@ func (s *Server) Admit(request p.AdmissionRequest, selectedMode string, account 
 	return s.admit(request, selectedMode, account, accountChatID, challenge, false, "")
 }
 
+// Guest credentials are recognizable after the room expires, while an
+// anonymous attempt to reuse a signed-in credential still requires sign-in.
+const guestCredentialBit = 0x80
+
 func (s *Server) AdmitGuest(request p.AdmissionRequest, selectedMode, source string) (AdmissionResult, error) {
+	if request.Operation == p.AdmissionOperationResume &&
+		(len(request.Credential) != 32 || request.Credential[0]&guestCredentialBit == 0) {
+		return admissionFailure(401, p.ProtocolErrorCodeAdmissionRejected, "Sign in to recover this room")
+	}
 	request.Name = "Guest"
 	return s.admit(request, selectedMode, accounts.Session{}, 0, Invitation{}, true, source)
 }
@@ -43,6 +51,10 @@ func (s *Server) admit(request p.AdmissionRequest, selectedMode string, account 
 	credential, err := randomBytes()
 	if err != nil {
 		return admissionFailure(503, 2, "Unable to connect")
+	}
+	credential[0] &^= guestCredentialBit
+	if guest {
+		credential[0] |= guestCredentialBit
 	}
 	s.mu.Lock()
 	if !guest && !s.config.Diagnostic && !s.config.Now().Before(account.Expires) {
@@ -130,7 +142,7 @@ func (s *Server) admit(request p.AdmissionRequest, selectedMode string, account 
 				s.mu.Unlock()
 				return admissionFailure(503, p.ProtocolErrorCodeCapacityUnavailable, "No rooms available")
 			}
-			if s.nextID == p.CounterMax {
+			if s.nextID >= p.CounterMax-1 {
 				s.mu.Unlock()
 				return admissionFailure(503, p.ProtocolErrorCodeAdmissionRejected, "Identity exhausted")
 			}

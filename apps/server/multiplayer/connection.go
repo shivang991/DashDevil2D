@@ -305,10 +305,9 @@ func (connection *connection) roomCommand(command p.RoomCommand) error {
 			bot := botIdentities[identity.Int64()]
 			s.nextID++
 			r.seats[opponent] = &seat{
-				room: r, index: opponent, session: s.nextID, generation: 1,
+				room: r, index: opponent, session: s.nextID, generation: 1, inputGeneration: 1, bot: true,
 				name: bot.Name, avatar: bot.Avatar, connected: true, ready: true, focused: true,
 			}
-			r.seats[opponent].bot = true
 			participant.ready = false
 			r.invitationEpoch++
 		} else {

@@ -20,6 +20,7 @@ func main() {
 	var database string
 	var drainTimeout, stopGrace time.Duration
 	var checkReady, requestDrain, checkPublic, checkConfig bool
+	flag.BoolVar(&c.AdmissionProxy, "private-admission-proxy", false, "trust the private nginx client IP header for admission rate limiting")
 	flag.IntVar(&c.RoomLimit, "room-limit", 50, "maximum existing rooms, including reservations (1-10000)")
 	flag.StringVar(&c.Address, "address", "127.0.0.1:8443", "TCP and UDP listen address")
 	flag.StringVar(&c.Origin, "origin", "https://127.0.0.1:4173", "exact permitted website origin")

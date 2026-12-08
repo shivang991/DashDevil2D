@@ -372,7 +372,7 @@ import * as named from "@dashdevil/contracts/protocol";
 import schema from "@dashdevil/contracts/protocol-schema";
 
 describe("named room commands preserve wire compatibility", () => {
-  it("encodes Return to Lobby as existing command 5 and still rejects 6", () => {
+  it("preserves Return to Lobby and assigns bot commands distinct wire codes", () => {
     const value = {
       identity: { roomId: 1, seatSession: 1, pairGeneration: 1, seat: 0 as const },
       sequence: 1,
@@ -384,7 +384,13 @@ describe("named room commands preserve wire compatibility", () => {
     expect(hex(named.encodeRoomCommand(value))).toBe(
       "000000010000000100000001000000000100000001050100",
     );
-    expect(() => named.encodeRoomCommand({ ...value, command: 6 as never })).toThrow();
+    expect(
+      hex(named.encodeRoomCommand({ ...value, command: named.RoomCommandCodeSummonBot })),
+    ).toBe("000000010000000100000001000000000100000001060100");
+    expect(
+      hex(named.encodeRoomCommand({ ...value, command: named.RoomCommandCodeRemoveBot })),
+    ).toBe("000000010000000100000001000000000100000001070100");
+    expect(() => named.encodeRoomCommand({ ...value, command: 8 as never })).toThrow();
     expect(schema.types.RoomCommand.find((f) => f.name === "command")).toMatchObject({
       enum: "roomCommandCode",
     });

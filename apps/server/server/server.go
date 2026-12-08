@@ -2,6 +2,7 @@
 package server
 
 import (
+	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -18,6 +19,7 @@ import (
 
 type Config struct {
 	Accounts                                                                     *accounts.Store // required for product admission; diagnostic is stationary only
+	AdmissionProxy                                                               bool            // TCP admission is reachable only through the private nginx proxy
 	RoomLimit                                                                    int             // zero selects the default 50-room admission limit
 	Address, Origin, Certificate, Key, QUICCertificate, QUICKey, StaticDirectory string
 	Logger                                                                       *slog.Logger
@@ -83,6 +85,7 @@ func New(config Config) (*Server, error) {
 		NowUs:               rooms.NowUs,
 		Admit:               s.admit,
 		AuthenticateSession: s.authenticateSession,
+		AdmissionProxy:      config.AdmissionProxy,
 		Routes: func(app *fiber.App) {
 			accounthttp.Register(app, accounthttp.Config{
 				Accounts:       config.Accounts,
@@ -147,6 +150,7 @@ func (s *Server) Ready() bool                            { return s.network.Read
 func (s *Server) BeginDrain(timeout time.Duration) error { return s.rooms.BeginDrain(timeout) }
 func (s *Server) Maintenance() MaintenanceStatus         { return s.rooms.Maintenance() }
 func (s *Server) authenticateSession(id string) error {
+	// An empty ID comes only from a consumed guest or diagnostic ticket.
 	if s.config.Diagnostic || id == "" {
 		return nil
 	}
@@ -220,9 +224,9 @@ func (s *Server) admit(request p.AdmissionRequest, mode, cookie, challengeID, so
 	var challenge accounts.ChatChallenge
 	var err error
 	if !s.config.Diagnostic {
+		guestRequest := challengeID == "" && request.Operation != p.AdmissionOperationJoin
 		if cookie == "" {
-			if challengeID != "" || request.Operation == p.AdmissionOperationJoin ||
-				(request.Operation == p.AdmissionOperationResume && len(request.Credential) != 32) {
+			if !guestRequest {
 				return reject(401, p.ProtocolErrorCodeAdmissionRejected, "Sign in to join other players")
 			}
 			return s.rooms.AdmitGuest(request, mode, source)
@@ -231,6 +235,9 @@ func (s *Server) admit(request p.AdmissionRequest, mode, cookie, challengeID, so
 			return reject(401, 2, "Session expired. Please log in again")
 		}
 		account, err = s.config.Accounts.Authenticate(cookie, s.config.Now())
+		if errors.Is(err, accounts.ErrSession) && guestRequest {
+			return s.rooms.AdmitGuest(request, mode, source)
+		}
 		if err != nil {
 			return reject(401, 2, "Session expired. Please log in again")
 		}

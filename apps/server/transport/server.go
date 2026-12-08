@@ -26,6 +26,7 @@ import (
 const frameLimit = p.DefaultFrameBytes
 
 type Config struct {
+	AdmissionProxy      bool
 	Auth                *sync.Mutex
 	AuthenticateSession func(string) error
 	Admit               func(p.AdmissionRequest, string, string, string, string) (multiplayer.AdmissionResult, error)
@@ -236,7 +237,13 @@ func (s *Server) admission(c *fiber.Ctx) error {
 	// One auth turn includes room admission and publication of both tickets.
 	s.config.Auth.Lock()
 	defer s.config.Auth.Unlock()
-	result, err := s.config.Admit(request, c.Query("mode"), c.Cookies("__Host-dashdevil-session"), c.Query("challenge"), c.Context().RemoteIP().String())
+	source := c.Context().RemoteIP()
+	if s.config.AdmissionProxy {
+		if forwarded := net.ParseIP(c.Get("X-DashDevil-Client-IP")); forwarded != nil {
+			source = forwarded
+		}
+	}
+	result, err := s.config.Admit(request, c.Query("mode"), c.Cookies("__Host-dashdevil-session"), c.Query("challenge"), source.String())
 	if err != nil {
 		var rejection *multiplayer.AdmissionError
 		if errors.As(err, &rejection) {
