@@ -4,6 +4,7 @@ import {
   OutcomeResultTie,
 } from "@dashdevil/contracts/protocol";
 import type { RacerIdentity } from "@dashdevil/contracts/protocol";
+import { BotBadge } from "./BotBadge";
 import { Avatar } from "./Avatar";
 
 export function RoundResult({
@@ -52,6 +53,7 @@ export function RoundResult({
               imageClassName="object-bottom [image-rendering:auto]"
               username={identities?.[seat]?.name ?? `Player_${seat + 1}`}
               avatar={identities?.[seat]?.avatar}
+              bot={Boolean(identities?.[seat]?.bot)}
             />
           </div>
         ))}
@@ -68,6 +70,7 @@ export function RoundResult({
             <span className="min-w-0 wrap-anywhere">
               {!neutral && `${index + 1}. `}
               {identities?.[seat]?.name ?? `Player_${seat + 1}`}
+              {Boolean(identities?.[seat]?.bot) && <BotBadge />}
             </span>
             <span>{outcome.cars[seat]?.score ?? 0}</span>
           </li>

@@ -15,8 +15,8 @@ test("temporary admin changes password, plays with an independent session, then 
   const [host, guest] = await Promise.all(contexts.map((context) => context.newPage()));
   try {
     await host.goto("/");
-    await expect(host.getByRole("button", { name: /Drag Race/ })).toBeDisabled();
-    await host.getByRole("button", { name: "Login to play multiplayer" }).click();
+    await expect(host.getByRole("button", { name: /Drag Race/ })).toBeEnabled();
+    await host.getByRole("button", { name: "Sign in" }).click();
     await host.getByLabel("Username").fill("test_driver");
     const temporary = process.env.DASHDEVIL_TEST_ACCOUNT_PASSWORD!;
     await host.getByLabel("Password", { exact: true }).fill(temporary);
@@ -77,7 +77,7 @@ test("temporary admin changes password, plays with an independent session, then 
     await logout.getByRole("button", { name: "Account menu" }).click();
     await logout.getByRole("menuitem", { name: "Logout", exact: true }).click();
     for (const page of [host, logout]) {
-      await expect(page.getByRole("button", { name: /Drag Race/ })).toBeDisabled();
+      await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
       expect(
         await page.evaluate(() =>
           Object.keys(sessionStorage).filter((key) => key.startsWith("dashdevil-seat:")),
@@ -188,7 +188,7 @@ test("avatar edits compress oversized sources, save explicitly, discard on Escap
   await expect(page.getByRole("status")).toContainText("Password changed");
   process.env.DASHDEVIL_TEST_ACCOUNT_PASSWORD = newPassword;
   await other.reload();
-  await expect(other.getByRole("button", { name: /Drag Race/ })).toBeDisabled();
+  await expect(other.getByRole("button", { name: "Sign in" })).toBeVisible();
   await otherContext.close();
   await page.getByRole("button", { name: "Remove avatar", exact: true }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -196,7 +196,7 @@ test("avatar edits compress oversized sources, save explicitly, discard on Escap
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await trigger.click();
   await page.getByRole("menuitem", { name: "Logout", exact: true }).click();
-  await page.getByRole("button", { name: "Login to play multiplayer" }).click();
+  await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByLabel("Username", { exact: true }).fill("Test_Driver");
   await page
     .getByLabel("Password", { exact: true })

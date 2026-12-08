@@ -24,7 +24,7 @@ test("admin creates, edits, resets and deletes users; normal accounts have no ad
   const driver = await context.newPage();
   try {
     await driver.goto("/");
-    await driver.getByRole("button", { name: "Login to play multiplayer" }).click();
+    await driver.getByRole("button", { name: "Sign in" }).click();
     await driver.getByLabel("Username").fill("Panel_Driver");
     await driver.getByLabel("Password", { exact: true }).fill(password);
     await driver.getByRole("button", { name: "Login", exact: true }).click();
