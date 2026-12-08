@@ -182,7 +182,7 @@ test("avatar edits compress oversized sources, save explicitly, discard on Escap
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.reload();
   await expect(page.getByText("Test_Driver", { exact: true })).toBeVisible();
-  await expect(page.locator("img")).toBeVisible();
+  await expect(page.getByLabel("Test_Driver avatar").locator("img")).toBeVisible();
   await openProfile();
   await page.getByRole("button", { name: "Change password", exact: true }).click();
   const previousPassword = process.env.DASHDEVIL_TEST_ACCOUNT_PASSWORD!;
