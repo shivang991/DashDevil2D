@@ -68,16 +68,7 @@ export function DialogContent({
           {children}
         </div>
         <DialogClose asChild>
-          <Button
-            type="button"
-            variant="multiplayer"
-            disabled={closeDisabled}
-            className={
-              outlinedClose
-                ? "race-history-close"
-                : "border-transparent bg-transparent text-neutral-400"
-            }
-          >
+          <Button type="button" variant="text" disabled={closeDisabled}>
             Close
           </Button>
         </DialogClose>

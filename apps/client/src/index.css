@@ -462,12 +462,7 @@ select,
   background: #202020;
   box-shadow: inset 0 0 0 1px #606060;
 }
-.mode-caption {
-  font:
-    400 12px/1.6 Montserrat,
-    sans-serif;
-  color: #aaa9a6;
-}
+
 .lobby-road {
   width: 100%;
   height: clamp(32px, 6.25vw, 42px);
@@ -805,8 +800,7 @@ button:is(.arcade-icon, .admin-icon-button:not(.admin-close)) {
   textarea,
   select,
   [data-variant="outline"],
-  [data-variant="danger-outlined"],
-  .race-history-close
+  [data-variant="danger-outlined"]
 ) {
   border-radius: 0;
   border: 1px solid transparent;

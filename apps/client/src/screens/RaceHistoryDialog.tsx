@@ -117,7 +117,7 @@ export function RaceHistoryDialog({
           Race History
         </DialogTrigger>
       )}
-      <DialogContent title="Race History" outlinedClose onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent title="Race History" onCloseAutoFocus={onCloseAutoFocus}>
         {authenticated ? (
           <History />
         ) : (

@@ -305,18 +305,13 @@ export function MultiplayerView({
               >
                 <ChevronLeft aria-hidden="true" />
               </button>
-              {inRoom ? (
-                <h1 className="min-w-0 text-[10px] uppercase tracking-[0.18em] text-neutral-300">
-                  Multiplayer / Room Lobby
-                </h1>
-              ) : (
+              {!inRoom && (
                 <>
-                  <h1 className="sr-only">Multiplayer</h1>
                   <div className="flex min-w-0 items-center justify-center gap-2 text-sm">
                     <Avatar
                       username={playerName}
                       avatar={playerAvatar}
-                      className="size-7 shrink-0"
+                      className="size-8 text-xs shrink-0"
                     />
                     <span className="truncate" title={playerName}>
                       {playerName}
@@ -369,9 +364,12 @@ export function MultiplayerView({
                   <img
                     src={`${import.meta.env.BASE_URL}images/branding/${value === ModeRoadRage ? "road-rage" : "drag-race"}-logo.png`}
                     alt=""
-                    className="mx-auto h-[112px] w-full object-contain [image-rendering:pixelated] [@media(max-width:520px)]:h-[88px]"
+                    className="mx-auto h-24 w-full object-contain [image-rendering:pixelated] [@media(max-width:520px)]:h-20"
                   />
-                  <span id={`multiplayer-mode-caption-${value}`} className="mode-caption">
+                  <span
+                    id={`multiplayer-mode-caption-${value}`}
+                    className="text-xs text-neutral-400 font-sans"
+                  >
                     {value === ModeRoadRage
                       ? "Be the malice or someone's victim"
                       : "Be #1 to finish a tormented track"}
@@ -399,12 +397,15 @@ export function MultiplayerView({
                 disabled={!state || pending}
                 onClick={() => void actions?.connect(AdmissionOperationCreate, "", selectedMode)}
               >
-                <span className="min-w-0 text-left">
+                <span className="min-w-0 text-left text-xl">
                   <span className="flex items-center gap-2">
                     {state?.pending === "Creating room" && <Loader size="sm" />}
                     {state?.pending === "Creating room" ? "Creating…" : "Create Room"}
                   </span>
-                  <span id="create-room-caption" className="mode-caption block normal-case">
+                  <span
+                    id="create-room-caption"
+                    className="block normal-case text-xs text-neutral-600 font-sans"
+                  >
                     Host your lobby. Invite a fellow omen.
                   </span>
                 </span>
@@ -418,9 +419,12 @@ export function MultiplayerView({
                 disabled={!state || pending}
                 onClick={() => setJoinOpen(true)}
               >
-                <span className="min-w-0 text-left">
+                <span className="min-w-0 text-left text-xl">
                   Join Room
-                  <span id="join-room-caption" className="mode-caption block normal-case">
+                  <span
+                    id="join-room-caption"
+                    className="mode-caption block normal-case text-xs text-neutral-600 font-sans"
+                  >
                     Got a code? Complete the ritual here.
                   </span>
                 </span>
@@ -433,7 +437,9 @@ export function MultiplayerView({
               <>
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0 text-[11px] leading-4 text-neutral-400" role="status">
-                    <p data-testid="connection-state">{state?.status}</p>
+                    <p data-testid="connection-state" className="hidden">
+                      {state?.status}
+                    </p>
                     <p className="min-h-4">{state?.pending && `${state.pending}…`}</p>
                   </div>
                   <div className="room-code-control grid shrink-0 grid-cols-[auto_1fr] items-center gap-x-2 sm:gap-x-3">
@@ -538,7 +544,7 @@ export function MultiplayerView({
                       {remaining}
                     </p>
                   )}
-                  <p data-testid="connection-state">
+                  <p data-testid="connection-state" className="hidden">
                     {!connected ? state?.status : countdown ? "Preparing round…" : "Synchronizing…"}
                   </p>
                   <Button variant="text" onClick={requestLeave}>
