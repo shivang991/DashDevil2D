@@ -66,7 +66,8 @@ function App() {
           if (signedIn.current) {
             signedIn.current = false;
             clearReconnectState();
-            void navigate("/", { replace: true });
+            if (window.location.pathname.startsWith("/multiplayer/"))
+              void navigate("/", { replace: true });
           }
           setAccount(undefined);
         }

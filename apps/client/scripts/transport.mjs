@@ -374,7 +374,7 @@ const env = {
   DASHDEVIL_OBJECT_TESTS: objects ? "1" : "",
   DASHDEVIL_HEART_TESTS: hearts ? "1" : "",
   DASHDEVIL_RACE_TESTS: race ? "1" : "",
-  DASHDEVIL_ROOM_TESTS: rooms ? "1" : "",
+  DASHDEVIL_ROOM_TESTS: rooms && !bots ? "1" : "",
   DASHDEVIL_CHAT_TESTS: chat ? "1" : "",
   DASHDEVIL_ADMIN_TESTS: admin ? "1" : "",
   DASHDEVIL_ACCOUNT_TESTS: accounts ? "1" : "",

@@ -32,13 +32,12 @@ export class MultiplayerRaceDrawing {
   private readonly context: Context;
   private readonly local: number;
 
-  constructor(
-    context: Context,
-    local: number,
-    private readonly bot = false,
-  ) {
+  private readonly bot: boolean;
+
+  constructor(context: Context, local: number, bot = false) {
     this.context = context;
     this.local = local;
+    this.bot = bot;
   }
 
   draw(

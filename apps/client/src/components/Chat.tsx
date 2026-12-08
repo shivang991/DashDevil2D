@@ -80,9 +80,7 @@ export function ChatShell({ account, children }: { account?: Account; children: 
   const [globalControls, setGlobalControls] = useState<HTMLSpanElement | null>(null);
   const [multiplayerControls, setMultiplayerControls] = useState<HTMLSpanElement | null>(null);
   const longDrive = pathname === "/long-drive" && !account?.mustChangePassword;
-  const multiplayer = Boolean(
-    account && !account.mustChangePassword && pathname.startsWith("/multiplayer/"),
-  );
+  const multiplayer = Boolean(!account?.mustChangePassword && pathname.startsWith("/multiplayer/"));
   const currentBoundary = boundary?.locationKey === locationKey ? boundary : undefined;
   const gameplay = longDrive || Boolean(multiplayer && currentBoundary?.gameplay);
   const showGlobalHeader = !longDrive && !multiplayer;

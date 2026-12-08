@@ -28,11 +28,11 @@ export function Avatar({
           if (active) setServer(server);
         })
         .catch(() => {});
-    const BotIcon = avatar === "bot-apex" ? Zap : avatar === "bot-redline" ? Flame : Bot;
     return () => {
       active = false;
     };
   }, [avatar, bot]);
+  const BotIcon = avatar === "bot-apex" ? Zap : avatar === "bot-redline" ? Flame : Bot;
   const source =
     preview ??
     (avatar && server ? `${server}/api/account/avatars/${encodeURIComponent(avatar)}` : "");
