@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "byteOrder": "big-endian",
   "timestampMax": 9007199254740991,
   "projection": "signed-int64; floor(position*1024+0.5); exact-JS-integer subset",
@@ -1462,6 +1462,11 @@
         "name": "avatar",
         "type": "string",
         "max": 43
+      },
+      {
+        "name": "bot",
+        "type": "u8",
+        "enum": "wireBoolean"
       }
     ]
   },
@@ -1608,7 +1613,9 @@
       "start": 2,
       "leave": 3,
       "focus": 4,
-      "returnToLobby": 5
+      "returnToLobby": 5,
+      "summonBot": 6,
+      "removeBot": 7
     },
     "outcomeResult": {
       "player1Win": 0,
@@ -1724,12 +1731,13 @@
         "connected": 1,
         "ready": 2,
         "reserved": 4,
-        "returned": 8
+        "returned": 8,
+        "bot": 16
       },
       "masks": {
         "none": 0,
         "connectedReady": 3,
-        "all": 15
+        "all": 31
       }
     },
     "objectFlags": {
