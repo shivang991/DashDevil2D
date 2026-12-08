@@ -82,18 +82,20 @@ Every authoritative finished/forfeited multiplayer round queues one idempotent h
 
 ## Multiplayer race history
 
-The same SQLite volume retains thin Drag Race and Road Rage history indefinitely;
-no history UI or HTTP endpoint is added. `race_history` has one cryptographically
+The same SQLite volume retains Drag Race and Road Rage history indefinitely.
+`race_history` has one cryptographically
 namespaced round ID, mode, UTC microsecond start/end timestamps, gameplay duration,
 authoritative outcome and end reason. `race_participant` identifies each of the two
 seats independently, including two seats owned by one account. `drag_race_result`
 and `road_rage_result` contain only final HP, score and road progress for each seat.
-No names, avatars, input logs, replays or derived statistics are stored. Deleting
-an account sets its participant references to NULL while preserving shared results.
+`race_bot` records the bot seat and its round-start name for signed-in practice.
+Human names come from the current profile. Deleting an account sets its participant
+references to NULL while preserving shared results. Race History reads the signed-in
+player’s completed results via `GET /history` and badges bot opponents.
 
 Only a successfully installed countdown crossing its gameplay start creates a
-record. Cancelled countdowns and Long Drive are excluded; each rematch gets a new
-ID. A persistence worker commits the start before simulation advancement, outside
+record. Cancelled countdowns, guest practice and Long Drive are excluded. Each
+recorded rematch gets a new ID. A persistence worker commits the start before simulation advancement, outside
 the gameplay mutex. Active publication and recovery admission wait for that start
 barrier, so recovery cannot overtake a pending departure. Final results and the terminal outcome commit in one
 transaction; duplicate writes preserve the first outcome. Failed writes remain

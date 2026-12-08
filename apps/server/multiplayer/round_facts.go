@@ -13,6 +13,9 @@ func (s *Server) recordChatRoundLocked(r *room) {
 	if s.config.Accounts == nil || r.outcome.Result == p.OutcomeResultAbandoned || r.seats[0] == nil || r.seats[1] == nil {
 		return
 	}
+	if r.seats[0].accountChatID == 0 || r.seats[1].accountChatID == 0 {
+		return
+	}
 	s.chatRounds = append(s.chatRounds, accounts.SharedRound{Key: fmt.Sprintf("%s:%d:%d", s.chatRun, r.id, r.roundID), A: r.seats[0].accountChatID, B: r.seats[1].accountChatID, Finished: s.config.Now().UnixMilli()})
 }
 func (s *Server) flushChatRounds() {
