@@ -210,12 +210,14 @@ func TestChallengeAdmissionEligibility(t *testing.T) {
 			case "full":
 				admit(t, s, host, p.AdmissionRequest{Operation: p.AdmissionOperationJoin, Version: p.ProtocolVersion, Code: code}, origin)
 			case "bot summoned and removed":
-				roomSend(t, socket, a, 1, p.RoomState{}, uint8(p.RoomCommandCodeSummonBot), uint8(p.ModeDragRace), 0)
-				state := roomState(t, socket, func(r p.RoomState) bool { return r.Seats[1].Flags&p.SeatFlagsBot != 0 })
+				roomSend(t, socket, a, 1, p.RoomState{}, uint8(p.RoomCommandCodeFocus), uint8(p.ModeDragRace), 1)
+				state := roomState(t, socket, func(r p.RoomState) bool { return r.Seats[0].Flags&p.SeatFlagsConnected != 0 })
+				roomSend(t, socket, a, 2, state, uint8(p.RoomCommandCodeSummonBot), uint8(p.ModeDragRace), 0)
+				state = roomState(t, socket, func(r p.RoomState) bool { return r.Seats[1].Flags&p.SeatFlagsBot != 0 })
 				if status, _ := acceptChallenge(t, s, peer, id); status != 409 {
 					t.Fatalf("challenge accepted with a bot seated: %d", status)
 				}
-				roomSend(t, socket, a, 2, state, uint8(p.RoomCommandCodeRemoveBot), uint8(p.ModeDragRace), 0)
+				roomSend(t, socket, a, 3, state, uint8(p.RoomCommandCodeRemoveBot), uint8(p.ModeDragRace), 0)
 				roomState(t, socket, func(r p.RoomState) bool { return r.Seats[1].Session == 0 })
 			case "closed":
 				roomSend(t, socket, a, 1, p.RoomState{}, 3, 1, 0)

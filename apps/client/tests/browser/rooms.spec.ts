@@ -29,7 +29,12 @@ test("two React participants adopt host mode, ready and share a physics-free cou
     await expect(pages[1].getByTestId("connection-state")).toHaveText("Connected");
     await expect(pages[1].getByTestId("selected-mode")).toHaveText("Road Rage");
     for (const page of pages)
-      await expect(page.getByText("Test_Driver (You)", { exact: true })).toBeVisible();
+      await expect(
+        page
+          .getByRole("listitem")
+          .filter({ hasText: "(You)" })
+          .getByTitle("Test_Driver", { exact: true }),
+      ).toBeVisible();
     await expect(pages[1].getByRole("button", { name: "Road Rage", exact: true })).toBeDisabled();
     await info.attach("lobby.png", { body: await pages[0].screenshot(), contentType: "image/png" });
     await pages[0].getByRole("button", { name: "Ready", exact: true }).click();
@@ -128,9 +133,7 @@ test("two React participants adopt host mode, ready and share a physics-free cou
   }
 });
 
-test("four-digit entry retains leading zeros and shows admission errors beside the native form", async ({
-  page,
-}) => {
+test("four-digit entry retains leading zeros after an admission error", async ({ page }) => {
   let submitted = "";
   page.on("request", (request) => {
     if (request.url().endsWith("/admission")) {
@@ -147,6 +150,7 @@ test("four-digit entry retains leading zeros and shows admission errors beside t
   await expect(page.getByRole("button", { name: "Join Room", exact: true })).toBeEnabled();
   await page.getByLabel("Room code").press("Enter");
   await expect(page.getByRole("alert").first()).toContainText("Room not found");
+  await page.getByRole("button", { name: "Join Room", exact: true }).click();
   await expect(page.getByLabel("Room code")).toHaveValue("0042");
   expect(submitted).toBe("0042");
 });
@@ -166,7 +170,9 @@ test("storage denial retains the account name across entry, admission and return
   const name = await page.getByText("Test_Driver", { exact: true }).innerText();
   await page.getByRole("button", { name: /Road Rage/ }).click();
   await page.getByRole("button", { name: "Create Room", exact: true }).click();
-  await expect(page.getByText(`${name} (You)`, { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("listitem").filter({ hasText: "(You)" }).getByTitle(name, { exact: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Leave", exact: true }).click();
   await page.getByRole("button", { name: "Confirm leave", exact: true }).click();
   await expect(page.getByText(name, { exact: true })).toBeVisible();
@@ -286,9 +292,11 @@ test("room recovery corrects URL; Back cancel retains seat and confirm explicitl
   await expect(page.getByTestId("connection-state")).toHaveText("Connected");
   await expect(page).toHaveURL(/\/multiplayer\/road-rage$/);
   await expect(page.getByTestId("room-code")).toHaveText(code);
-  // The corrected URL replaces the wrong entry; Back returns to the prior mode route.
+  // The corrected URL replaces the wrong entry; Back restores the earlier document.
   await page.goBack();
   await expect(page).toHaveURL(/\/multiplayer\/road-rage$/);
+  await expect(page.getByTestId("room-code")).toHaveText(code);
+  await expect(page.getByTestId("connection-state")).toHaveText("Connected");
   await page.goBack();
   await expect(page.getByRole("dialog", { name: "Leave room?" })).toBeVisible();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();

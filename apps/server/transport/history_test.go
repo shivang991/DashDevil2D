@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	ws "github.com/fasthttp/websocket"
 	"github.com/shivang991/DashDevil2D/apps/server/accounts"
 	p "github.com/shivang991/DashDevil2D/apps/server/protocol"
 	appserver "github.com/shivang991/DashDevil2D/apps/server/server"
@@ -417,10 +418,10 @@ func TestRaceHistoryStoresGameplayWinFromAuthority(t *testing.T) {
 }
 
 func TestRaceHistoryTransportBotPractice(t *testing.T) {
-	for _, account := range []string{"signed-in", "guest"} {
+	for _, account := range []string{"signed-in", "guest", "signed-in forfeit"} {
 		t.Run(account, func(t *testing.T) {
 			f := newHistoryFixture(t, p.ModeRoadRage, `{"gameplay":{"timeLimit":1,"tickRate":1,"initialClearDistance":0,"obstacleWeight":0,"emptyWeight":1},"operational":{"simulationLagThreshold":10}}`)
-			if account == "signed-in" {
+			if account != "guest" {
 				f.signIn(t)
 			}
 			status, value, _ := admitWithCode(t, f.server, f.client, p.AdmissionRequest{
@@ -441,10 +442,38 @@ func TestRaceHistoryTransportBotPractice(t *testing.T) {
 			time.Sleep(40 * time.Millisecond) // allow the reliable baseline acknowledgement
 			f.advance(3 * time.Second)
 			f.state = roomState(t, f.sockets[0], func(r p.RoomState) bool { return r.Phase == p.RoomPhaseActive })
-			f.advance(2 * time.Second)
-			outcome := receiveOutcome(t, f.outcomes[0])
-			if outcome.Reason != p.OutcomeReasonDeadline {
-				t.Fatalf("practice did not finish normally: %+v", outcome)
+			result := "loss"
+			if account == "signed-in forfeit" {
+				f.seq[0]++
+				roomSend(t, f.sockets[0], admission, f.seq[0], f.state, uint8(p.RoomCommandCodeLeave), uint8(p.ModeRoadRage), 0)
+				f.sockets[0].SetReadDeadline(time.Now().Add(3 * time.Second))
+				for {
+					if _, _, err := f.sockets[0].ReadMessage(); err != nil {
+						if !ws.IsCloseError(err, 4001) {
+							t.Fatalf("waiting for the explicit leave to close the pair: %v", err)
+						}
+						break
+					}
+				}
+				f.advance(time.Microsecond)
+				waitHistoryCount(t, f.db, fmt.Sprintf("SELECT COUNT(*) FROM race_history WHERE end_reason='%d'", p.OutcomeReasonExplicitLeave), 1)
+				status, _ := admit(t, f.server, f.client, p.AdmissionRequest{
+					Version: p.ProtocolVersion, Operation: p.AdmissionOperationResume, Credential: admission.Credential,
+				}, origin)
+				if status != 410 {
+					t.Fatalf("forfeited room still admitted the departed host: %d", status)
+				}
+			} else {
+				f.advance(2 * time.Second)
+				outcome := receiveOutcome(t, f.outcomes[0])
+				if outcome.Reason != p.OutcomeReasonDeadline {
+					t.Fatalf("practice did not finish normally: %+v", outcome)
+				}
+				result = map[p.OutcomeResult]string{
+					p.OutcomeResultPlayer1Win: "win",
+					p.OutcomeResultPlayer2Win: "loss",
+					p.OutcomeResultTie:        "tie",
+				}[outcome.Result]
 			}
 			if account == "guest" {
 				waitHistoryCount(t, f.db, `SELECT COUNT(*) FROM race_history`, 0)
@@ -467,11 +496,6 @@ func TestRaceHistoryTransportBotPractice(t *testing.T) {
 				t.Fatalf("signed-in history: %v", races)
 			}
 			race := races[0].(map[string]any)
-			result := map[p.OutcomeResult]string{
-				p.OutcomeResultPlayer1Win: "win",
-				p.OutcomeResultPlayer2Win: "loss",
-				p.OutcomeResultTie:        "tie",
-			}[outcome.Result]
 			if race["opponent"] != botName || race["opponentBot"] != true || race["result"] != result {
 				t.Fatalf("signed-in practice entry: %v", race)
 			}

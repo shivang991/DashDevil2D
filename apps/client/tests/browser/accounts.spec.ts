@@ -53,10 +53,20 @@ test("temporary admin changes password, plays with an independent session, then 
     await guest.getByLabel("Room code").press("Enter");
     for (const page of [host, guest]) {
       await expect(page.getByTestId("room-code")).toHaveText(/^\d{4}$/);
-      await expect(page.getByText("Test_Driver (You)", { exact: true })).toBeVisible();
+      await expect(
+        page
+          .getByRole("listitem")
+          .filter({ hasText: "(You)" })
+          .getByTitle("Test_Driver", { exact: true }),
+      ).toBeVisible();
     }
     await host.getByRole("button", { name: "Ready", exact: true }).click();
-    await expect(guest.getByRole("img", { name: "Ready", exact: true })).toBeVisible();
+    await expect(
+      guest
+        .getByRole("listitem")
+        .filter({ hasNotText: "(You)" })
+        .getByText("Ready", { exact: true }),
+    ).toBeVisible();
     await guest.getByRole("button", { name: "Ready", exact: true }).click();
     await host.getByRole("button", { name: "Start round" }).click();
     for (const page of [host, guest]) {
