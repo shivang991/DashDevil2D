@@ -8,9 +8,9 @@ export interface Account {
   mustChangePassword: boolean;
   expires: string;
 }
-export async function connectionOptions(): Promise<ConnectionOptions> {
+export async function connectionOptions(signal?: AbortSignal): Promise<ConnectionOptions> {
   if (!import.meta.env.DEV) return { server: location.origin };
-  const response = await fetch("/__transport-config");
+  const response = await fetch("/__transport-config", { signal });
   if (!response.ok) throw new Error("Login unavailable. Try again shortly");
   return response.json() as Promise<ConnectionOptions>;
 }

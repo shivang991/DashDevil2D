@@ -1,3 +1,4 @@
+import { ConnectionIndicator } from "@/components/ConnectionIndicator";
 import { LeaveConfirmation } from "./LeaveConfirmation";
 import { multiplayerNote } from "@/components/ui/styles";
 import {
@@ -642,6 +643,7 @@ export function MultiplayerView({
           </>
         )}
         {!inRoom && !showJoin && !pending && errorMessage}
+        {!race && !showJoin && <ConnectionIndicator room={inRoom ? state : undefined} />}
       </section>
       <MultiplayerDialog
         open={Boolean(resultKey && readyResult === resultKey)}
@@ -668,6 +670,9 @@ export function MultiplayerView({
         >
           Return to Lobby
         </Button>
+        <div className="mt-5">
+          <ConnectionIndicator room={state} />
+        </div>
       </MultiplayerDialog>
       <MultiplayerDialog
         open={showJoin}
@@ -728,6 +733,7 @@ export function MultiplayerView({
             </form>
           </>
         )}
+        <ConnectionIndicator />
       </MultiplayerDialog>
       <LeaveConfirmation
         open={confirmLeave && inRoom && (!race || !state?.outcome)}

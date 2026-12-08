@@ -660,3 +660,15 @@ func TestAdmissionRejectsUnknownOperation(t *testing.T) {
 		t.Fatalf("unexpected rejection: %+v", value)
 	}
 }
+
+func TestPublicPing(t *testing.T) {
+	s, client, _ := server(t)
+	res, err := client.Get(s.URL() + "/api/ping")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusNoContent || res.Header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("ping: %s, cache %q", res.Status, res.Header.Get("Cache-Control"))
+	}
+}

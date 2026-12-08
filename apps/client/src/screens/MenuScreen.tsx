@@ -1,3 +1,4 @@
+import { ConnectionIndicator } from "@/components/ConnectionIndicator";
 import { useRef, useState } from "react";
 import { DropdownMenu } from "radix-ui";
 import { Gamepad, LogOut, Menu, User } from "lucide-react";
@@ -188,6 +189,7 @@ export function MenuScreen({
             Login to play multiplayer
           </button>
         )}
+        <ConnectionIndicator />
       </div>
     </div>
   );

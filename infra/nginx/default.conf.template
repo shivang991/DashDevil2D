@@ -45,6 +45,10 @@ server {
         proxy_read_timeout 15s;
     }
 
+    location = /api/ping {
+        proxy_pass $api_upstream;
+    }
+
     location = /admission {
         proxy_pass $api_upstream;
         proxy_connect_timeout 5s;

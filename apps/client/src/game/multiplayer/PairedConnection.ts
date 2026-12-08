@@ -65,6 +65,7 @@ export interface PairedState {
   connectedSeats: number;
   verified: number;
   barriers: number;
+  pingSamplesMs?: number[];
   clockSamples: number;
   clockOffsetUs: number;
   context?: Context;
@@ -268,6 +269,7 @@ export class PairedConnection {
     this.inputs = undefined;
     this.clocks.clear();
     this.samples = [];
+    this.state.pingSamplesMs = undefined;
     this.queuedBytes = 0;
     this.queuedMessages = 0;
     this.roomWrites = [];
@@ -702,6 +704,7 @@ export class PairedConnection {
         this.state.clockOffsetUs = this.state.clockSamples
           ? this.state.clockOffsetUs + (best.offset - this.state.clockOffsetUs) / 8
           : best.offset;
+        this.state.pingSamplesMs = this.samples.slice(-3).map(({ rtt }) => rtt / 1000);
         this.state.clockSamples++;
         this.publish();
         break;

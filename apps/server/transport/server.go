@@ -132,6 +132,9 @@ func (s *Server) Start() error {
 	if s.config.Routes != nil {
 		s.config.Routes(s.app)
 	}
+	s.app.Get("/api/ping", func(c *fiber.Ctx) error {
+		return c.SendStatus(fiber.StatusNoContent)
+	})
 	s.app.Post("/admission", s.admission)
 	s.app.Get("/room", func(c *fiber.Ctx) error {
 		if c.Get("Origin") != s.config.Origin || !websocket.IsWebSocketUpgrade(c) {
