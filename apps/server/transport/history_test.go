@@ -431,7 +431,7 @@ func TestRaceHistoryTransportBotPractice(t *testing.T) {
 				t.Fatalf("create practice room: %d %+v", status, value)
 			}
 			f.pair(t, 0, admission)
-			f.state = roomState(t, f.sockets[0], func(r p.RoomState) bool { return r.Phase == p.RoomPhaseLobby && r.Seats[0].Flags&1 != 0 })
+			f.command(t, 0, p.RoomCommandCodeFocus, uint8(p.ModeRoadRage), 1)
 			f.command(t, 0, p.RoomCommandCodeSummonBot, uint8(p.ModeRoadRage), 0)
 			botName := f.state.Seats[1].Name
 			if botName == "" {
