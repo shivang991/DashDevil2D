@@ -16,7 +16,7 @@ async function playRound(page: Page, mode: string, bot: string) {
   await expect(results.getByRole("list", { name: "Finishing order" })).toContainText(bot);
   await expect(results.getByText("BOT", { exact: true })).toBeVisible();
   await results.getByRole("button", { name: "Return to Lobby" }).click();
-  await expect(botSeat(page).getByText(bot, { exact: true }).first()).toBeVisible();
+  await expect(botSeat(page).getByTitle(bot, { exact: true })).toBeVisible();
 }
 
 test("guests resume a bot lobby, play both modes, and keep the bot for a rematch", async ({
@@ -35,7 +35,7 @@ test("guests resume a bot lobby, play both modes, and keep the bot for a rematch
   await expect(botSeat(page).getByText("BOT", { exact: true })).toBeVisible();
   const name = (await botSeat(page).locator("[title]").first().getAttribute("title"))!;
   await page.reload();
-  await expect(botSeat(page).getByText(name, { exact: true }).first()).toBeVisible();
+  await expect(botSeat(page).getByTitle(name, { exact: true })).toBeVisible();
   await playRound(page, "Drag Race", name);
   await playRound(page, "Drag Race", name);
   await page.getByRole("button", { name: "Road Rage", exact: true }).click();
@@ -79,6 +79,6 @@ test("signed-in bot result appears in history and removing the bot opens the sea
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Race History" }).click();
   const history = page.getByRole("dialog", { name: "Race History" });
-  await expect(history.getByText(name, { exact: true })).toBeVisible();
-  await expect(history.getByText("BOT", { exact: true })).toBeVisible();
+  const entry = history.getByRole("listitem").filter({ hasText: `vs ${name}` });
+  await expect(entry.getByText("BOT", { exact: true })).toBeVisible();
 });

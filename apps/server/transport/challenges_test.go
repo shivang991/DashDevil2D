@@ -170,7 +170,7 @@ func acceptChallenge(t *testing.T, s *appserver.Server, c *http.Client, id int64
 }
 
 func TestChallengeAdmissionEligibility(t *testing.T) {
-	for _, scenario := range []string{"expired", "full", "closed", "another room", "concurrent acceptance", "accept versus join", "unauthorized", "playing"} {
+	for _, scenario := range []string{"expired", "full", "bot summoned and removed", "closed", "another room", "concurrent acceptance", "accept versus join", "unauthorized", "playing"} {
 		t.Run(scenario, func(t *testing.T) {
 			now, advance := lifecycleClock()
 			store, err := accounts.Open(filepath.Join(t.TempDir(), "challenges.sqlite"))
@@ -209,6 +209,14 @@ func TestChallengeAdmissionEligibility(t *testing.T) {
 				expected = "Expired"
 			case "full":
 				admit(t, s, host, p.AdmissionRequest{Operation: p.AdmissionOperationJoin, Version: p.ProtocolVersion, Code: code}, origin)
+			case "bot summoned and removed":
+				roomSend(t, socket, a, 1, p.RoomState{}, uint8(p.RoomCommandCodeSummonBot), uint8(p.ModeDragRace), 0)
+				state := roomState(t, socket, func(r p.RoomState) bool { return r.Seats[1].Flags&p.SeatFlagsBot != 0 })
+				if status, _ := acceptChallenge(t, s, peer, id); status != 409 {
+					t.Fatalf("challenge accepted with a bot seated: %d", status)
+				}
+				roomSend(t, socket, a, 2, state, uint8(p.RoomCommandCodeRemoveBot), uint8(p.ModeDragRace), 0)
+				roomState(t, socket, func(r p.RoomState) bool { return r.Seats[1].Session == 0 })
 			case "closed":
 				roomSend(t, socket, a, 1, p.RoomState{}, 3, 1, 0)
 				socket.SetReadDeadline(time.Now().Add(time.Second))

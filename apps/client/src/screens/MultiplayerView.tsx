@@ -100,15 +100,16 @@ export function MultiplayerView({
   const connected = state?.status === "Connected";
   const pending = Boolean(state?.pending);
   const eligible = connected && !pending;
-  // Losing focus clears readiness on the server; remote focus is not exposed separately.
+  const opponent = room?.seats[1 - local];
+  const bot = Boolean(opponent && opponent.flags & SeatFlagsBot);
+  // Remote focus is not exposed separately. A bot round skips host readiness.
   const canStart =
     eligible &&
     focused &&
-    room?.seats.every(
-      (seat) => seat.session && (seat.flags & SeatFlagsConnectedReady) === SeatFlagsConnectedReady,
-    );
-  const opponent = room?.seats[1 - local];
-  const bot = Boolean(opponent && opponent.flags & SeatFlagsBot);
+    room?.seats.every((seat, index) => {
+      const required = bot && index === local ? SeatFlagsConnected : SeatFlagsConnectedReady;
+      return seat.session && (seat.flags & required) === required;
+    });
   const vacant = Boolean(opponent && !opponent.session && !(opponent.flags & SeatFlagsReserved));
   const canManageBot = host && room?.phase === RoomPhaseLobby && eligible;
   const ready = Boolean(room && room.seats[local].flags & SeatFlagsReady);
