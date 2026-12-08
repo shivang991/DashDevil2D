@@ -30,11 +30,11 @@ func (s *Server) challengeStatusLocked(v Invitation) (string, *room) {
 		if r.id != v.RoomID {
 			continue
 		}
-		if r.invitationEpoch != v.Epoch || r.phase != p.RoomPhaseLobby || (r.seats[0] != nil && r.seats[1] != nil) || !s.nowTime().Before(r.idle) {
+		if r.guest || r.invitationEpoch != v.Epoch || r.phase != p.RoomPhaseLobby || (r.seats[0] != nil && r.seats[1] != nil) || !s.nowTime().Before(r.idle) {
 			return "Unavailable", nil
 		}
 		for _, seat := range r.seats {
-			if seat != nil && seat.accountChatID == v.Sender && seat.leaving.IsZero() && seat.accountLive(s.nowTime()) && (seat.deadline.IsZero() || s.nowTime().Before(seat.deadline)) {
+			if seat != nil && seat.accountChatID != 0 && seat.accountChatID == v.Sender && seat.leaving.IsZero() && seat.accountLive(s.nowTime()) && (seat.deadline.IsZero() || s.nowTime().Before(seat.deadline)) {
 				return "Pending", r
 			}
 		}

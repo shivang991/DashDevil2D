@@ -100,9 +100,9 @@ export const Guest: Story = {
     await expect(canvas.queryByLabelText(/avatar/)).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: /Long Drive/ }));
     await expect(args.onStartGame).toHaveBeenCalled();
-    await expect(canvas.getByRole("button", { name: /Drag Race/ })).toBeDisabled();
-    await expect(canvas.getByRole("button", { name: /Road Rage/ })).toBeDisabled();
-    await userEvent.click(canvas.getByRole("button", { name: "Login to play multiplayer" }));
+    await expect(canvas.getByRole("button", { name: /Drag Race/ })).toBeEnabled();
+    await expect(canvas.getByRole("button", { name: /Road Rage/ })).toBeEnabled();
+    await userEvent.click(canvas.getByRole("button", { name: "Sign in" }));
     await expect(args.onLogin).toHaveBeenCalled();
   },
 };

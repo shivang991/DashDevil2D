@@ -22,11 +22,13 @@ import { connectionOptions } from "@/transport/account";
 export function MultiplayerScreen({
   mode,
   onBack,
+  guest,
   playerName,
   playerAvatar,
 }: {
   mode: MultiplayerMode;
   onBack: () => void;
+  guest: boolean;
   playerName: string;
   playerAvatar?: string;
 }) {
@@ -95,18 +97,25 @@ export function MultiplayerScreen({
   useEffect(() => {
     if (!client || admissionStarted.current === invitationIntent.key) return;
     admissionStarted.current = invitationIntent.key;
-    if (invitationIntent.challenge)
+    if (!guest && invitationIntent.challenge)
       void client.connect(AdmissionOperationJoin, "", mode, invitationIntent.challenge);
-    else if (invitationIntent.peer && !client.state.room)
+    else if (!guest && invitationIntent.peer && !client.state.room)
       void client.connect(AdmissionOperationCreate, "", mode);
     else if (client.hasCredential && !client.state.room)
       void client.connect(AdmissionOperationResume);
-  }, [client, invitationIntent.challenge, invitationIntent.peer, invitationIntent.key, mode]);
+  }, [
+    client,
+    guest,
+    invitationIntent.challenge,
+    invitationIntent.peer,
+    invitationIntent.key,
+    mode,
+  ]);
 
   // A same-screen retry can still have the previous attempt's room error
   // until connect publishes state for this navigation.
   const startingChallenge =
-    invitationIntent.peer && !state?.room && state?.admissionKey !== invitationIntent.key;
+    !guest && invitationIntent.peer && !state?.room && state?.admissionKey !== invitationIntent.key;
 
   // Countdown cues precede RaceView playback at the synchronized race start.
   const countdownPlayer = useRef<GameAudio | undefined>(undefined);
@@ -143,6 +152,7 @@ export function MultiplayerScreen({
         navigationBlocked={blocker.state === "blocked"}
         onBack={onBack}
         onModeChange={(value) => void navigate(multiplayerPath(value), { flushSync: true })}
+        guest={guest}
         playerName={playerName}
         playerAvatar={playerAvatar}
         state={startingChallenge ? undefined : state}

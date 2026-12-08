@@ -56,6 +56,7 @@ export default defineConfig({
   testDir: "./tests/browser",
   testIgnore: [
     "accounts.spec.ts",
+    "bots.spec.ts",
     "admin.spec.ts",
     "chat.spec.ts",
     "dense.spec.ts",

@@ -1,6 +1,6 @@
 // Generated from protocol/schema.json. Run pnpm generate; do not edit.
 import { encodeRecord, decodeRecord, encodeFrame, decodeFrame, projectRecord } from '../protocol/runtime';
-export const protocolVersion = 4;
+export const protocolVersion = 5;
 import { DefaultFrameBytes, RecordLimitBytes } from './constants';
 export * from './constants';
 export const HeldControlsLeft = 1;
@@ -24,9 +24,10 @@ export const SeatFlagsConnected = 1;
 export const SeatFlagsReady = 2;
 export const SeatFlagsReserved = 4;
 export const SeatFlagsReturned = 8;
+export const SeatFlagsBot = 16;
 export const SeatFlagsNone = 0;
 export const SeatFlagsConnectedReady = 3;
-export const SeatFlagsAll = 15;
+export const SeatFlagsAll = 31;
 export const ObjectFlagsSharedConsumed = 4;
 export const ObjectFlagsSpentPlayer1 = 8;
 export const ObjectFlagsSpentPlayer2 = 16;
@@ -82,7 +83,9 @@ export const RoomCommandCodeStart = 2;
 export const RoomCommandCodeLeave = 3;
 export const RoomCommandCodeFocus = 4;
 export const RoomCommandCodeReturnToLobby = 5;
-export type RoomCommandCode = typeof RoomCommandCodeSelectMode | typeof RoomCommandCodeReady | typeof RoomCommandCodeStart | typeof RoomCommandCodeLeave | typeof RoomCommandCodeFocus | typeof RoomCommandCodeReturnToLobby;
+export const RoomCommandCodeSummonBot = 6;
+export const RoomCommandCodeRemoveBot = 7;
+export type RoomCommandCode = typeof RoomCommandCodeSelectMode | typeof RoomCommandCodeReady | typeof RoomCommandCodeStart | typeof RoomCommandCodeLeave | typeof RoomCommandCodeFocus | typeof RoomCommandCodeReturnToLobby | typeof RoomCommandCodeSummonBot | typeof RoomCommandCodeRemoveBot;
 export const OutcomeResultPlayer1Win = 0;
 export const OutcomeResultPlayer2Win = 1;
 export const OutcomeResultTie = 2;
@@ -878,7 +881,7 @@ export const layouts = {
     {
       "name": "flags",
       "type": "u8",
-      "mask": 15
+      "mask": 31
     },
     {
       "name": "reservationUs",
@@ -1044,7 +1047,7 @@ export const layouts = {
     {
       "name": "command",
       "type": "u8",
-      "max": 5
+      "max": 7
     },
     {
       "name": "mode",
@@ -1599,6 +1602,11 @@ export const layouts = {
       "name": "avatar",
       "type": "string",
       "max": 43
+    },
+    {
+      "name": "bot",
+      "type": "u8",
+      "max": 1
     }
   ]
 } as const;
@@ -2088,6 +2096,7 @@ export function decodeRoomPulse(bytes: Uint8Array, limit = RecordLimitBytes): Ro
 export interface RacerIdentity {
   name: string;
   avatar: string;
+  bot: WireBoolean;
 }
 export function encodeRacerIdentity(value: RacerIdentity, limit = RecordLimitBytes): Uint8Array { return encodeRecord(layouts, 'RacerIdentity', value, limit); }
 export function decodeRacerIdentity(bytes: Uint8Array, limit = RecordLimitBytes): RacerIdentity { return decodeRecord(layouts, 'RacerIdentity', bytes, limit) as RacerIdentity; }

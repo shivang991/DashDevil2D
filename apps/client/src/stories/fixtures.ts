@@ -42,8 +42,8 @@ export const room: RoomState = {
   idleWarningUs: 0,
   idleExpiryUs: 0,
   racers: [
-    { name: "Driver 01", avatar: "" },
-    { name: "Driver 02", avatar: "" },
+    { name: "Driver 01", avatar: "", bot: 0 },
+    { name: "Driver 02", avatar: "", bot: 0 },
   ],
   seats: [
     { session: 1, name: "Driver 01", avatar: "", flags: SeatFlagsConnectedReady, reservationUs: 0 },

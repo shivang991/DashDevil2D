@@ -1,3 +1,4 @@
+import { BotBadge } from "./BotBadge";
 import { PauseMenu } from "@/components/PauseMenu";
 import { CarFlagsNOSActive, ModeRoadRage, SeatFlagsConnected } from "@dashdevil/contracts/protocol";
 import { RaceAudio } from "@/game/multiplayer/RaceAudio";
@@ -72,6 +73,7 @@ export function RaceView({
   const [frame, setFrame] = useState<Frame>();
   const local = state.identity?.seat ?? 0;
   const context = state.context!;
+  const bot = Boolean(state.room?.racers[1 - local]?.bot);
   useEffect(() => {
     canvas.current?.focus();
     return driving.attach(canvas.current!, {
@@ -95,7 +97,7 @@ export function RaceView({
   useEffect(() => {
     let handle = 0,
       lastHud = 0;
-    const drawing = new MultiplayerRaceDrawing(context, local);
+    const drawing = new MultiplayerRaceDrawing(context, local, bot);
     const draw = (time: number) => {
       const view = connection.frame();
       if (view && intro.current.countdown === undefined)
@@ -123,7 +125,7 @@ export function RaceView({
     };
     handle = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(handle);
-  }, [connection, context, local]);
+  }, [connection, context, local, bot]);
   const outcome = state.outcome ?? frame?.outcome;
   useEffect(() => {
     if (outcome) connection.recordResultCommit();
@@ -178,6 +180,7 @@ export function RaceView({
             <span className="truncate" title={state.room?.seats[1 - local].name}>
               {state.room?.seats[1 - local].name}
             </span>
+            {bot && <BotBadge />}
           </p>
           <p
             className="mr-[11px] shrink-0 text-base text-white tabular-nums"

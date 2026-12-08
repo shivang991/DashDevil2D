@@ -1,3 +1,4 @@
+import { Bot, Flame, Zap } from "lucide-react";
 import { cn } from "@/lib/uiUtils";
 import { useEffect, useState } from "react";
 import { connectionOptions } from "@/transport/account";
@@ -6,12 +7,14 @@ export function Avatar({
   username,
   avatar,
   preview,
+  bot = false,
   className,
   imageClassName,
 }: {
   username: string;
   avatar?: string;
   preview?: string;
+  bot?: boolean;
   className?: string;
   imageClassName?: string;
 }) {
@@ -19,16 +22,17 @@ export function Avatar({
   const [failed, setFailed] = useState("");
   useEffect(() => {
     let active = true;
-    if (avatar && import.meta.env.DEV)
+    if (!bot && avatar && import.meta.env.DEV)
       void connectionOptions()
         .then(({ server }) => {
           if (active) setServer(server);
         })
         .catch(() => {});
+    const BotIcon = avatar === "bot-apex" ? Zap : avatar === "bot-redline" ? Flame : Bot;
     return () => {
       active = false;
     };
-  }, [avatar]);
+  }, [avatar, bot]);
   const source =
     preview ??
     (avatar && server ? `${server}/api/account/avatars/${encodeURIComponent(avatar)}` : "");
@@ -48,7 +52,9 @@ export function Avatar({
       )}
       aria-label={`${username} avatar`}
     >
-      {source && source !== failed ? (
+      {bot ? (
+        <BotIcon className="size-1/2 text-amber-300" aria-hidden="true" />
+      ) : source && source !== failed ? (
         <img
           className={cn("h-full w-full object-cover", imageClassName)}
           src={source}

@@ -251,7 +251,7 @@ describe("handwritten reliable record semantics", () => {
   it("rejects incompatible handshakes and missing required datagram capacity", () => {
     const value = hydrate(
       "Handshake",
-      fixtures.records.find((r) => r.name === "Handshake protocol 4")!.value,
+      fixtures.records.find((r) => r.name === "Handshake protocol 5")!.value,
     ) as Messages["Handshake"];
     expect(() => validateMessage("Handshake", value, baseline.context)).not.toThrow();
     expect(() =>
@@ -276,7 +276,7 @@ describe("handwritten reliable record semantics", () => {
         hydrate(
           type,
           fixtures.records.find(
-            (r) => r.name === (type === "Admission" ? "Admission protocol 4" : type),
+            (r) => r.name === (type === "Admission" ? "Admission protocol 5" : type),
           )!.value,
         ) as Messages[typeof type],
         baseline.context,

@@ -147,7 +147,7 @@ func (s *Server) Ready() bool                            { return s.network.Read
 func (s *Server) BeginDrain(timeout time.Duration) error { return s.rooms.BeginDrain(timeout) }
 func (s *Server) Maintenance() MaintenanceStatus         { return s.rooms.Maintenance() }
 func (s *Server) authenticateSession(id string) error {
-	if s.config.Diagnostic {
+	if s.config.Diagnostic || id == "" {
 		return nil
 	}
 	if s.config.Accounts == nil {
@@ -214,12 +214,19 @@ func reject(status int, code p.ProtocolErrorCode, detail string) (multiplayer.Ad
 // Transport holds the shared auth mutex through this callback and ticket publication.
 // Keep durable lookup, room admission and invitation acceptance in that same turn.
 // Durable I/O never holds the multiplayer state mutex.
-func (s *Server) admit(request p.AdmissionRequest, mode, cookie, challengeID string) (multiplayer.AdmissionResult, error) {
+func (s *Server) admit(request p.AdmissionRequest, mode, cookie, challengeID, source string) (multiplayer.AdmissionResult, error) {
 	var account accounts.Session
 	var chatID int64
 	var challenge accounts.ChatChallenge
 	var err error
 	if !s.config.Diagnostic {
+		if cookie == "" {
+			if challengeID != "" || request.Operation == p.AdmissionOperationJoin ||
+				(request.Operation == p.AdmissionOperationResume && len(request.Credential) != 32) {
+				return reject(401, p.ProtocolErrorCodeAdmissionRejected, "Sign in to join other players")
+			}
+			return s.rooms.AdmitGuest(request, mode, source)
+		}
 		if s.config.Accounts == nil {
 			return reject(401, 2, "Session expired. Please log in again")
 		}
