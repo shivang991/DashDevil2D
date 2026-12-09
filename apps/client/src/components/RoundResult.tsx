@@ -50,7 +50,7 @@ export function RoundResult({
           >
             <Avatar
               className="h-full w-full border-0 bg-transparent text-[2.5rem]"
-              imageClassName="object-bottom [image-rendering:auto]"
+              imageClassName="object-bottom"
               username={identities?.[seat]?.name ?? `Player_${seat + 1}`}
               avatar={identities?.[seat]?.avatar}
               bot={Boolean(identities?.[seat]?.bot)}

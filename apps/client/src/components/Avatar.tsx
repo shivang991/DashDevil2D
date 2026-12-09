@@ -1,7 +1,15 @@
-import { Bot, Flame, Zap } from "lucide-react";
+import apex from "@/assets/bot-apex.png";
+import redline from "@/assets/bot-redline.png";
+import switchback from "@/assets/bot-switchback.png";
 import { cn } from "@/lib/uiUtils";
 import { useEffect, useState } from "react";
 import { connectionOptions } from "@/transport/account";
+
+const botPortraits = new Map([
+  ["bot-apex", apex],
+  ["bot-redline", redline],
+  ["bot-switchback", switchback],
+]);
 
 export function Avatar({
   username,
@@ -32,10 +40,10 @@ export function Avatar({
       active = false;
     };
   }, [avatar, bot]);
-  const BotIcon = avatar === "bot-apex" ? Zap : avatar === "bot-redline" ? Flame : Bot;
-  const source =
-    preview ??
-    (avatar && server ? `${server}/api/account/avatars/${encodeURIComponent(avatar)}` : "");
+  const source = bot
+    ? (botPortraits.get(avatar ?? "") ?? switchback)
+    : (preview ??
+      (avatar && server ? `${server}/api/account/avatars/${encodeURIComponent(avatar)}` : ""));
   const initials =
     username
       .split(/_+/)
@@ -52,11 +60,13 @@ export function Avatar({
       )}
       aria-label={`${username} avatar`}
     >
-      {bot ? (
-        <BotIcon className="size-1/2 text-amber-300" aria-hidden="true" />
-      ) : source && source !== failed ? (
+      {source && source !== failed ? (
         <img
-          className={cn("h-full w-full object-cover", imageClassName)}
+          className={cn(
+            "h-full w-full object-cover",
+            bot && "[image-rendering:pixelated]",
+            imageClassName,
+          )}
           src={source}
           alt=""
           onError={() => setFailed(source)}
