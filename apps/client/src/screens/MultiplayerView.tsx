@@ -701,7 +701,8 @@ export function MultiplayerView({
           <RoundResult outcome={state.outcome} local={local} identities={state.room?.racers} />
         )}
         <Button
-          className="compact-action result-return mt-8 self-center"
+          variant="multiplayer"
+          className="compact-action result-return mt-4"
           disabled={!eligible || room?.phase !== RoomPhaseEnded}
           onClick={() =>
             actions?.command(
@@ -714,7 +715,7 @@ export function MultiplayerView({
         >
           Return to Lobby
         </Button>
-        <div className="mt-5">
+        <div className="empty:hidden [&:not(:empty)]:mt-2">
           <ConnectionIndicator room={state} />
         </div>
       </MultiplayerDialog>

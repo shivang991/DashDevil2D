@@ -4,7 +4,6 @@ import {
   OutcomeResultTie,
 } from "@dashdevil/contracts/protocol";
 import type { RacerIdentity } from "@dashdevil/contracts/protocol";
-import { BotBadge } from "./BotBadge";
 import { Avatar } from "./Avatar";
 
 export function RoundResult({
@@ -30,13 +29,13 @@ export function RoundResult({
   return (
     <div className="flex flex-col items-center">
       <div
-        className={`relative flex w-[208px] justify-center ${neutral ? "mt-6 h-[180px] items-center" : "mt-[18px] h-[205px] items-end"}`}
+        className={`relative flex w-32 justify-center ${neutral ? "mt-4 h-24 items-center" : "mt-4 h-28 items-end"}`}
         aria-hidden="true"
       >
         {!neutral && (
           <svg
             viewBox="0 0 24 18"
-            className="absolute top-0 left-1/2 size-14 -translate-x-1/2 text-[#d9bc66]"
+            className="absolute top-0 left-1/2 size-8 -translate-x-1/2 text-[#d9bc66]"
             fill="currentColor"
             shapeRendering="crispEdges"
           >
@@ -46,7 +45,7 @@ export function RoundResult({
         {seats.map((seat) => (
           <div
             key={seat}
-            className={`grid [place-items:end_center] overflow-hidden rounded-full border-2 border-[#d2d0ca] bg-[#242424] ${neutral ? "absolute size-[130px] first:left-0 last:right-0" : "relative size-[142px]"}`}
+            className={`grid [place-items:end_center] overflow-hidden rounded-full border-2 border-[#d2d0ca] bg-[#242424] ${neutral ? "absolute size-[80px] first:left-0 last:right-0" : "relative size-[80px]"}`}
           >
             <Avatar
               className="h-full w-full border-0 bg-transparent text-[2.5rem]"
@@ -59,20 +58,33 @@ export function RoundResult({
         ))}
       </div>
       <p
-        className="mt-[30px] font-heading text-[clamp(32px,7vw,42px)] leading-[1.1] font-light text-[#e2dfda]"
+        className="mt-4 font-heading text-[28px] leading-[1.1] font-light text-[#e2dfda]"
         role="status"
       >
         {result}
       </p>
-      <ol aria-label="Finishing order" className="mt-6 w-full text-sm text-neutral-400">
+      {!neutral && (
+        <p className="mt-2 text-xs uppercase">
+          {identities?.[outcome.result]?.name ?? `Player_${outcome.result + 1}`}
+        </p>
+      )}
+      <ol
+        aria-label="Finishing order"
+        className="mt-4 w-full divide-y divide-neutral-700 border-t border-neutral-700"
+      >
         {(neutral ? [0, 1] : [outcome.result, 1 - outcome.result]).map((seat, index) => (
-          <li key={seat} className="flex justify-between gap-3 py-2">
-            <span className="min-w-0 wrap-anywhere">
-              {!neutral && `${index + 1}. `}
-              {identities?.[seat]?.name ?? `Player_${seat + 1}`}
-              {Boolean(identities?.[seat]?.bot) && <BotBadge />}
+          <li key={seat} className="flex min-h-10 items-center gap-2 text-left">
+            <span className="w-9 shrink-0 font-heading text-xl text-neutral-400">
+              {neutral ? "—" : `0${index + 1}`}
             </span>
-            <span>{outcome.cars[seat]?.score ?? 0}</span>
+            <span className="min-w-0 wrap-anywhere text-xs uppercase">
+              {identities?.[seat]?.name ?? `Player_${seat + 1}`}
+            </span>
+            {(seat === local || Boolean(identities?.[seat]?.bot)) && (
+              <small className="text-[10px] text-neutral-400">
+                {seat === local ? "You" : "Bot"}
+              </small>
+            )}
           </li>
         ))}
       </ol>
