@@ -48,7 +48,7 @@ export function RoundResult({
             className={`grid [place-items:end_center] overflow-hidden rounded-full border-2 border-[#d2d0ca] bg-[#242424] ${neutral ? "absolute size-[80px] first:left-0 last:right-0" : "relative size-[80px]"}`}
           >
             <Avatar
-              className="h-full w-full border-0 bg-transparent text-[2.5rem]"
+              className="h-full w-full border-0 bg-transparent text-2xl"
               imageClassName="object-bottom"
               username={identities?.[seat]?.name ?? `Player_${seat + 1}`}
               avatar={identities?.[seat]?.avatar}
