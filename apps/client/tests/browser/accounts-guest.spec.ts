@@ -6,7 +6,7 @@ test("guest menu offers both race modes, sign-in and Long Drive", async ({ page 
   await expect(page.getByRole("button", { name: /Road Rage/ })).toBeEnabled();
   await page.getByRole("button", { name: /Drag Race/ }).click();
   await expect(page.getByRole("button", { name: "Create Room" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Join Room" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Login to join devils" })).toBeDisabled();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Login", exact: true })).toBeVisible();

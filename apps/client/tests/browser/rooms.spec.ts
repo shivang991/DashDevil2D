@@ -248,6 +248,8 @@ test("host mode changes clear readiness and a reloaded tab recovers its authenti
 
 test("readiness stays pending until its own command reply despite a room-state broadcast", async ({
   page,
+  browser,
+  baseURL,
 }) => {
   let waitingReply: (() => void) | undefined;
   let sequence = 0;
@@ -271,12 +273,25 @@ test("readiness stays pending until its own command reply despite a room-state b
   await page.getByRole("button", { name: /Drag Race/ }).click();
   await page.getByRole("button", { name: "Create Room", exact: true }).click();
   await expect(page.getByTestId("connection-state")).toHaveText("Connected");
-  await page.getByRole("button", { name: "Ready", exact: true }).click();
-  await expect.poll(() => Boolean(waitingReply)).toBe(true);
-  await expect(page.getByText("Confirming readiness…", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Cancel Ready", exact: true })).toBeDisabled();
-  waitingReply!();
-  await expect(page.getByRole("button", { name: "Cancel Ready", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Ready", exact: true })).toBeDisabled();
+  const peer = await browser.newPage({ baseURL });
+  try {
+    await peer.goto("/");
+    await loginTestAccount(peer);
+    await peer.getByRole("button", { name: /Drag Race/ }).click();
+    await peer.getByRole("button", { name: "Join Room", exact: true }).click();
+    await peer.getByLabel("Room code").fill(await page.getByTestId("room-code").innerText());
+    await peer.getByLabel("Room code").press("Enter");
+    await page.bringToFront();
+    await page.getByRole("button", { name: "Ready", exact: true }).click();
+    await expect.poll(() => Boolean(waitingReply)).toBe(true);
+    await expect(page.getByText("Confirming readiness…", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Cancel Ready", exact: true })).toBeDisabled();
+    waitingReply!();
+    await expect(page.getByRole("button", { name: "Cancel Ready", exact: true })).toBeEnabled();
+  } finally {
+    await peer.close();
+  }
 });
 
 test("room recovery corrects URL; Back cancel retains seat and confirm explicitly leaves", async ({

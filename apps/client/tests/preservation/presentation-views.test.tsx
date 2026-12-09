@@ -5,6 +5,7 @@ import { MultiplayerView } from "@/screens/MultiplayerView";
 import { MenuScreen } from "@/screens/MenuScreen";
 import { disconnected, lobby, outcome, room } from "@/stories/fixtures";
 import { captureConfiguration } from "@dashdevil/simulation/config";
+import { SeatFlagsBot, SeatFlagsConnectedReady } from "@dashdevil/contracts/protocol";
 import { configurationContext } from "@dashdevil/contracts/validation";
 
 let host: HTMLDivElement;
@@ -260,7 +261,7 @@ test("round result stays over the race until this player returns, then waits in 
     ),
   );
   expect(host.querySelector('[role="dialog"]')).toBeNull();
-  expect(host.textContent).toContain("Waiting for other player to return");
+  expect(host.textContent).toContain("Waiting for player to return");
   expect(host.textContent).not.toContain("Round Over");
   expect(getButton("Road Rage").disabled).toBe(true);
 
@@ -313,6 +314,28 @@ test("entry creates the selected mode; only the host can change an existing room
   renderMultiplayer({ ...props, state: { ...lobby, identity: { ...lobby.identity!, seat: 1 } } });
   expect(getButton("Road Rage").disabled).toBe(true);
   expect(getButton("Drag Race").getAttribute("aria-pressed")).toBe("true");
+});
+
+test("guest lobby switches from an empty seat to a removable bot", () => {
+  const props = renderMultiplayer({ guest: true });
+  expect(getButton("Login to join devils").disabled).toBe(true);
+  const hostSeat = { ...room.seats[0], flags: 1 };
+  const emptySeat = { ...room.seats[1], session: 0, flags: 0, name: "" };
+  renderMultiplayer({
+    ...props,
+    state: { ...lobby, room: { ...room, seats: [hostSeat, emptySeat] } },
+  });
+  expect(getButton("Ready").disabled).toBe(true);
+  expect(host.querySelector("li:last-child .avatar-initials")?.textContent).toBe("?");
+  expect(getButton("Summon Bot").closest(".lobby-feedback")).not.toBeNull();
+  const botSeat = { ...room.seats[1], flags: SeatFlagsBot | SeatFlagsConnectedReady };
+  renderMultiplayer({
+    ...props,
+    state: { ...lobby, room: { ...room, seats: [hostSeat, botSeat] } },
+  });
+  expect(host.querySelector("li:last-child")?.textContent).toContain("(Bot)");
+  expect(getButton("Remove Bot").querySelector("svg")).not.toBeNull();
+  expect(getButton("Start round").disabled).toBe(false);
 });
 
 test("host start requires both ready and local focus; readiness remains reversible", () => {

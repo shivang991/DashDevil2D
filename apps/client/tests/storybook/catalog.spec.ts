@@ -239,15 +239,12 @@ for (const story of ["playing-drag-race", "playing-road-rage"]) {
 test.describe("Round Over on a short touch screen", () => {
   test.use({ viewport: { width: 320, height: 320 }, hasTouch: true });
 
-  test("Ping stays below the dialog and in view", async ({ page }) => {
+  test("Ping is hidden on round results", async ({ page }) => {
     await page.goto("/iframe.html?id=screens-multiplayer--round-over&viewMode=story");
     const result = page.getByRole("dialog", { name: "Round Over" });
     const ping = page.getByText("Stable Connection", { exact: true });
     await expect(result).toBeVisible();
-    await expect(result.getByText("Stable Connection", { exact: true })).toHaveCount(0);
-    await expect(ping).toBeInViewport();
-    const resultBox = (await result.boundingBox())!;
-    expect((await ping.boundingBox())!.y).toBeGreaterThanOrEqual(resultBox.y + resultBox.height);
+    await expect(ping).toHaveCount(0);
   });
 });
 

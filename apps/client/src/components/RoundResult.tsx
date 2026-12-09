@@ -57,17 +57,18 @@ export function RoundResult({
           </div>
         ))}
       </div>
+      {!neutral && (
+        <p className="mt-2 text-xs uppercase text-neutral-400">
+          {identities?.[outcome.result]?.name ?? `Player_${outcome.result + 1}`}
+        </p>
+      )}
       <p
         className="mt-4 font-heading text-[28px] leading-[1.1] font-light text-[#e2dfda]"
         role="status"
       >
         {result}
       </p>
-      {!neutral && (
-        <p className="mt-2 text-xs uppercase">
-          {identities?.[outcome.result]?.name ?? `Player_${outcome.result + 1}`}
-        </p>
-      )}
+
       <ol
         aria-label="Finishing order"
         className="mt-4 w-full divide-y divide-neutral-700 border-t border-neutral-700"

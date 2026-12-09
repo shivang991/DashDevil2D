@@ -33,13 +33,13 @@ test("guests resume a bot lobby, play both modes, and keep the bot for a rematch
   await page.goto("/");
   await page.getByRole("button", { name: /Drag Race/ }).click();
   await expect(page.getByText("Guest", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Join Room" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Login to join devils" })).toBeDisabled();
   await page.getByRole("button", { name: "Create Room" }).click();
   await expect(page.getByTestId("room-code")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Open chat" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Ready", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Ready", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Summon Bot" }).click();
-  await expect(botSeat(page).getByText("BOT", { exact: true })).toBeVisible();
+  await expect(botSeat(page).getByText("(Bot)", { exact: true })).toBeVisible();
   const name = (await botSeat(page).locator("[title]").first().getAttribute("title"))!;
   await page.reload();
   await expect(botSeat(page).getByTitle(name, { exact: true })).toBeVisible();
