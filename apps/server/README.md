@@ -55,14 +55,15 @@ Persistent username/password accounts, setup, session/security boundaries and au
 
 ### Bot playtesting
 
-Drag Race and Road Rage use the same [bot tuning file](multiplayer/bot-tuning.json).
-Copy it and pass `-bot-tuning /path/to/bot-tuning.json` to the server, or set
-`DASHDEVIL_BOT_TUNING` to that path. Both `pnpm dev:transport` and the production
-server inherit that environment variable. For Docker, mount the containing
-directory and use the path inside the server container. The server reads that file on Start Round and captures its settings for that
-round. Edit or atomically replace the file between rounds. If it cannot be
-read or validated, the server logs `bot_tuning_invalid` and keeps the last
-valid settings, using the embedded defaults until a valid file is read.
+Drag Race and Road Rage use the `bots` section of the shared
+[configuration defaults](../../packages/contracts/configuration/defaults.json).
+To override it, save the contents of `bots` as a standalone JSON object and pass
+`-bot-tuning /path/to/bot-tuning.json` or set `DASHDEVIL_BOT_TUNING` to that path.
+For Docker, mount the containing directory and use the path inside the container.
+The server reads the override on Start Round and captures its settings for that
+round. Edit or atomically replace the file between rounds. If it cannot be read
+or validated, the server logs `bot_tuning_invalid` and keeps the last valid
+settings, using the shared defaults until a valid override is read.
 
 | Setting | Range | Effect |
 | --- | --- | --- |

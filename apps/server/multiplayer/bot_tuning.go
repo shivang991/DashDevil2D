@@ -2,17 +2,15 @@ package multiplayer
 
 import (
 	"bytes"
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
-)
 
-//go:embed bot-tuning.json
-var defaultBotTuningJSON []byte
+	"github.com/shivang991/DashDevil2D/apps/server/protocol"
+)
 
 var defaultBotTuning = readDefaultBotTuning()
 
@@ -55,9 +53,15 @@ func parseBotTuning(data []byte) (botTuning, error) {
 }
 
 func readDefaultBotTuning() botTuning {
-	tuning, err := parseBotTuning(defaultBotTuningJSON)
+	var defaults struct {
+		Bots json.RawMessage `json:"bots"`
+	}
+	if err := json.Unmarshal([]byte(protocol.DefaultConfigurationJSON), &defaults); err != nil {
+		panic(fmt.Sprintf("invalid configuration defaults: %s", err))
+	}
+	tuning, err := parseBotTuning(defaults.Bots)
 	if err != nil {
-		panic(fmt.Sprintf("invalid embedded bot tuning: %s", err))
+		panic(fmt.Sprintf("invalid bot tuning defaults: %s", err))
 	}
 	return tuning
 }
