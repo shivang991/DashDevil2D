@@ -83,7 +83,7 @@ pnpm check
 pnpm test:maintenance
 ```
 
-Maintenance coverage is required in CI alongside existing preservation/transport suites. [Validation history](VALIDATION.md) distinguishes local fixtures from actual public ACME, VPC/firewall, supported-browser, reference-hardware/network, capacity and human acceptance. The operating model also requires wider observability and capacity evidence; this deployment update does not claim full production acceptance.
+Maintenance coverage is required in CI alongside existing preservation/transport suites. [Validation history](../docs/preservation/deployment-checkpoint.md) distinguishes local fixtures from actual public ACME, VPC/firewall, supported-browser, reference-hardware/network, capacity and human acceptance. The operating model also requires wider observability and capacity evidence; this deployment update does not claim full production acceptance.
 
 Governing [operating model](https://github.com/shivang991/DashDevil2D/issues/18#issuecomment-6147409056), [verification](https://github.com/shivang991/DashDevil2D/issues/17#issuecomment-6147257139) and [stage sequence](https://github.com/shivang991/DashDevil2D/issues/20#issuecomment-6147982401).
 
