@@ -224,6 +224,33 @@ test("Race reconnect banner is concise", async ({ page }) => {
   await expect(page.getByRole("alert")).toHaveText("Reconnecting");
 });
 
+for (const story of ["playing-drag-race", "playing-road-rage"]) {
+  test(`Ping sits below the canvas in ${story}`, async ({ page }) => {
+    await page.goto(`/iframe.html?id=screens-multiplayer--${story}&viewMode=story`);
+    const canvas = page.getByRole("img", { name: "Multiplayer race" });
+    const ping = page.getByText("Stable Connection", { exact: true });
+    await expect(canvas).toBeVisible();
+    await expect(ping).toBeVisible();
+    const canvasBox = (await canvas.boundingBox())!;
+    expect((await ping.boundingBox())!.y).toBeGreaterThanOrEqual(canvasBox.y + canvasBox.height);
+  });
+}
+
+test.describe("Round Over on a short touch screen", () => {
+  test.use({ viewport: { width: 320, height: 320 }, hasTouch: true });
+
+  test("Ping stays below the dialog and in view", async ({ page }) => {
+    await page.goto("/iframe.html?id=screens-multiplayer--round-over&viewMode=story");
+    const result = page.getByRole("dialog", { name: "Round Over" });
+    const ping = page.getByText("Stable Connection", { exact: true });
+    await expect(result).toBeVisible();
+    await expect(result.getByText("Stable Connection", { exact: true })).toHaveCount(0);
+    await expect(ping).toBeInViewport();
+    const resultBox = (await result.boundingBox())!;
+    expect((await ping.boundingBox())!.y).toBeGreaterThanOrEqual(resultBox.y + resultBox.height);
+  });
+});
+
 for (const viewport of [
   { width: 1280, height: 900 },
   { width: 390, height: 844 },

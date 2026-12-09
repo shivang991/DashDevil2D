@@ -302,7 +302,7 @@ export function MultiplayerView({
       <section
         className={
           race
-            ? "flex h-[min(100%,calc(min(560px,100vw_-_48px)*15/14_+_150px))] min-h-0 w-full max-w-[608px] flex-col gap-2 rounded-[24px] border border-neutral-700 p-[clamp(10px,2vw,22px)] has-[.multiplayer-debug]:h-[min(100%,calc(min(560px,100vw_-_48px)*15/14_+_270px))]"
+            ? "relative flex h-[min(100%,calc(min(560px,100vw_-_48px)*15/14_+_150px))] min-h-0 w-full max-w-[608px] flex-col gap-2 rounded-[24px] border border-neutral-700 p-[clamp(10px,2vw,22px)] has-[.multiplayer-debug]:h-[min(100%,calc(min(560px,100vw_-_48px)*15/14_+_270px))]"
             : `flex w-full min-w-0 flex-col ${inRoom ? "max-w-[640px] gap-4" : "max-w-[600px] gap-[clamp(18px,5vw,42px)]"}`
         }
       >
@@ -688,37 +688,39 @@ export function MultiplayerView({
         )}
         {!inRoom && !showJoin && !pending && errorMessage}
         {!race && !showJoin && <ConnectionIndicator room={inRoom ? state : undefined} />}
-      </section>
-      <MultiplayerDialog
-        open={Boolean(resultKey && readyResult === resultKey)}
-        title="Round Over"
-        modal={false}
-        description="The multiplayer round has ended."
-        variant="result"
-        returnFocus={main}
-      >
-        {state?.outcome && (
-          <RoundResult outcome={state.outcome} local={local} identities={state.room?.racers} />
+        {race && inRoom && (
+          <div className="shrink-0">
+            <ConnectionIndicator room={state} />
+          </div>
         )}
-        <Button
-          variant="multiplayer"
-          className="compact-action result-return mt-4"
-          disabled={!eligible || room?.phase !== RoomPhaseEnded}
-          onClick={() =>
-            actions?.command(
-              RoomCommandCodeReturnToLobby,
-              room!.mode,
-              WireBooleanFalse,
-              "Returning to lobby",
-            )
-          }
+        <MultiplayerDialog
+          open={Boolean(resultKey && readyResult === resultKey)}
+          title="Round Over"
+          modal={false}
+          description="The multiplayer round has ended."
+          variant="result"
+          returnFocus={main}
         >
-          Return to Lobby
-        </Button>
-        <div className="empty:hidden [&:not(:empty)]:mt-2">
-          <ConnectionIndicator room={state} />
-        </div>
-      </MultiplayerDialog>
+          {state?.outcome && (
+            <RoundResult outcome={state.outcome} local={local} identities={state.room?.racers} />
+          )}
+          <Button
+            variant="multiplayer"
+            className="compact-action result-return mt-4"
+            disabled={!eligible || room?.phase !== RoomPhaseEnded}
+            onClick={() =>
+              actions?.command(
+                RoomCommandCodeReturnToLobby,
+                room!.mode,
+                WireBooleanFalse,
+                "Returning to lobby",
+              )
+            }
+          >
+            Return to Lobby
+          </Button>
+        </MultiplayerDialog>
+      </section>
       <MultiplayerDialog
         open={showJoin}
         title={pending ? "Joining" : "Join room"}
