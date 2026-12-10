@@ -7,6 +7,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const test = process.argv.includes("--test");
+const split = test && process.argv.includes("--split");
 const chat = process.argv.includes("--chat");
 const admin = process.argv.includes("--admin");
 const accounts = process.argv.includes("--accounts");
@@ -65,7 +66,7 @@ if (lan && ipIndex === -1 && addresses.length !== 1)
 const host = lan ? (ipIndex === -1 ? addresses[0] : args[ipIndex + 1]) : "127.0.0.1";
 if (lan && !addresses.includes(host)) throw new Error("--ip must belong to this computer");
 const bindHost = lan ? "0.0.0.0" : "127.0.0.1";
-const origin = `https://${host}:4173`;
+const origin = `https://${split ? "play.dashdevil.test" : host}:4173`;
 const directory = test
   ? fs.mkdtempSync(path.join(os.tmpdir(), "dashdevil-transport-"))
   : path.join(root, ".local/transport");
@@ -293,7 +294,10 @@ const server = spawn(
         ]
       : []),
     ...(responsibility
-      ? ["--road-rage-config", path.join(root, "apps/client/tests/browser/fixtures/responsibility-track.json")]
+      ? [
+          "--road-rage-config",
+          path.join(root, "apps/client/tests/browser/fixtures/responsibility-track.json"),
+        ]
       : []),
     ...(rage || bots
       ? [
@@ -354,6 +358,7 @@ const server = spawn(
   },
 );
 children.push(server);
+const backend = split ? "https://api.dashdevil.test:8443" : config.server;
 const env = {
   ...process.env,
   // Transport acceptance tests inspect diagnostics hidden from normal play.
@@ -379,8 +384,13 @@ const env = {
   DASHDEVIL_ADMIN_TESTS: admin ? "1" : "",
   DASHDEVIL_ACCOUNT_TESTS: accounts ? "1" : "",
   DASHDEVIL_BOT_TESTS: bots ? "1" : "",
+  DASHDEVIL_TEST_BACKEND: backend,
   DASHDEVIL_TEST_ACCOUNT_PASSWORD: testPassword,
   DASHDEVIL_TRANSPORT_CONFIG: configPath,
+  ...(split && {
+    DASHDEVIL_SPLIT_ORIGIN: origin,
+    VITE_BACKEND_ORIGIN: backend,
+  }),
   DASHDEVIL_HTTPS_CERT: httpsCert,
   DASHDEVIL_HTTPS_KEY: httpsKey,
 };

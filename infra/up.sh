@@ -50,5 +50,5 @@ compose run --rm --no-deps --entrypoint certbot certbot certonly \
   --agree-tos --non-interactive --keep-until-expiring
 # Recreate even when build inputs are unchanged: the old process is drained.
 compose up -d --wait --wait-timeout 120 --force-recreate client server nginx certbot
-compose exec -T server /usr/local/bin/dashdevil-server --check-public --origin "https://$PUBLIC_HOST"
-printf '\nDeployment ready: https://%s/\nTest create/join, play, results, rematch and recovery in two supported browsers.\n' "$PUBLIC_HOST"
+compose exec -T server /usr/local/bin/dashdevil-server --check-public --public-backend "https://$PUBLIC_HOST" --origin "${FRONTEND_ORIGIN:-https://$PUBLIC_HOST}"
+printf '\nDeployment ready: %s/\nTest create/join, play, results, rematch and recovery in two supported browsers.\n' "${FRONTEND_ORIGIN:-https://$PUBLIC_HOST}"

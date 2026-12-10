@@ -1,17 +1,21 @@
 import { test, expect, type Page } from "@playwright/test";
 import { loginTestAccount } from "./account-helpers";
 
+const backend = process.env.DASHDEVIL_TEST_BACKEND!;
+
 const createAccount = (page: Page, username: string) =>
-  page.evaluate(async (username) => {
-    const config = await (await fetch("/__transport-config")).json();
-    const response = await fetch(`${config.server}/api/account/admin/users`, {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password: "123456" }),
-    });
-    return response.json();
-  }, username);
+  page.evaluate(
+    async ({ username, backend }) => {
+      const response = await fetch(`${backend}/api/account/admin/users`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password: "123456" }),
+      });
+      return response.json();
+    },
+    { username, backend },
+  );
 
 async function loginDriver(page: Page, username: string) {
   await page.getByRole("button", { name: "Sign in" }).click();
@@ -70,8 +74,7 @@ test("persistent DMs, unread, responsive panel and Long Drive visibility", async
     // Empty conversations still refresh identity; no exchanged message is required.
     for (const username of ["Chat_Renamed", "Chat_Opponent"]) {
       await page.evaluate(
-        async ({ id, username }) => {
-          const { server } = await (await fetch("/__transport-config")).json();
+        async ({ id, username, server }) => {
           await fetch(`${server}/api/account/admin/users/${id}/profile`, {
             method: "POST",
             credentials: "include",
@@ -79,7 +82,7 @@ test("persistent DMs, unread, responsive panel and Long Drive visibility", async
             body: JSON.stringify({ username }),
           });
         },
-        { id: created.user.id, username },
+        { id: created.user.id, username, server: backend },
       );
       await expect(
         page.getByRole("complementary", { name: "Chat" }).getByText(username, { exact: true }),
@@ -140,13 +143,12 @@ test("persistent DMs, unread, responsive panel and Long Drive visibility", async
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: info.outputPath("104-mobile.png") });
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.evaluate(async () => {
-      const { server } = await (await fetch("/__transport-config")).json();
+    await page.evaluate(async (server) => {
       sessionStorage.setItem(
         `dashdevil-seat:${server}`,
         btoa(String.fromCharCode(...new Uint8Array(32).fill(1))),
       );
-    });
+    }, backend);
     // Keep the recipient behind until they attempt a reciprocal challenge.
     const thread = /\/chat\/thread\/\d+\?/;
     await peer.route(thread, (route) =>
@@ -224,8 +226,7 @@ test("persistent DMs, unread, responsive panel and Long Drive visibility", async
     await expect(panel).toHaveCount(0);
     await page.getByRole("button", { name: "Resume", exact: true }).click();
     // Delivery continues while every chat surface is hidden.
-    await peer.evaluate(async () => {
-      const { server } = await (await fetch("/__transport-config")).json();
+    await peer.evaluate(async (server) => {
       const options = {
         method: "POST",
         credentials: "include" as const,
@@ -241,7 +242,7 @@ test("persistent DMs, unread, responsive panel and Long Drive visibility", async
         ...options,
         body: JSON.stringify({ text: "Delivered during gameplay", key: "gameplay-message" }),
       });
-    });
+    }, backend);
     await peer.keyboard.press("Escape");
     await peer.getByRole("button", { name: "Leave", exact: true }).click();
     await peer.getByRole("button", { name: "Confirm leave", exact: true }).click();
@@ -262,8 +263,7 @@ test("persistent DMs, unread, responsive panel and Long Drive visibility", async
     await panel.getByLabel("Message", { exact: true }).press("Enter");
     await expect(panel.getByText("Chat works back in the lobby", { exact: true })).toBeVisible();
 
-    await page.evaluate(async () => {
-      const { server } = await (await fetch("/__transport-config")).json();
+    await page.evaluate(async (server) => {
       const options = {
         method: "POST",
         credentials: "include" as const,
@@ -280,7 +280,7 @@ test("persistent DMs, unread, responsive panel and Long Drive visibility", async
           ...options,
           body: JSON.stringify({ text: "Rate budget", key: `budget-${i}` }),
         });
-    });
+    }, backend);
     await panel.getByLabel("Message", { exact: true }).fill("Over budget");
     await panel.getByLabel("Message", { exact: true }).press("Enter");
     await expect(panel.getByRole("alert")).toContainText("Too many messages");

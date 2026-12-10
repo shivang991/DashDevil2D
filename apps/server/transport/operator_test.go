@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -70,7 +71,17 @@ func TestPublicDeploymentProbeRequiresClientAdmissionAndRealUDP(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(assets, "index.html"), []byte("<!doctype html><html>deployment fixture</html>"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	s, err := appserver.New(appserver.Config{Address: address, Origin: "https://" + address, Certificate: cert, Key: key, StaticDirectory: assets})
+	frontend := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, filepath.Join(assets, "index.html"))
+	}))
+	certificate, err := tls.LoadX509KeyPair(cert, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frontend.TLS = &tls.Config{Certificates: []tls.Certificate{certificate}}
+	frontend.StartTLS()
+	defer frontend.Close()
+	s, err := appserver.New(appserver.Config{Address: address, Origin: frontend.URL, Certificate: cert, Key: key})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,26 +91,17 @@ func TestPublicDeploymentProbeRequiresClientAdmissionAndRealUDP(t *testing.T) {
 	defer s.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err = operations.Public(ctx, s.URL(), &tls.Config{RootCAs: roots}); err != nil {
+	if err = operations.Public(ctx, s.URL(), frontend.URL, &tls.Config{RootCAs: roots}); err != nil {
 		t.Fatal(err)
 	}
-	if err = operations.Public(ctx, s.URL(), &tls.Config{InsecureSkipVerify: true}); err == nil {
+	if err = operations.Public(ctx, s.URL(), frontend.URL, &tls.Config{InsecureSkipVerify: true}); err == nil {
 		t.Fatal("public probe allowed global trust bypass")
 	}
 	// A fresh deployment without client assets must fail even with working listeners.
 	if err = os.Remove(filepath.Join(assets, "index.html")); err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
-	s, err = appserver.New(appserver.Config{Address: address, Origin: "https://" + address, Certificate: cert, Key: key, StaticDirectory: assets})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = s.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	if err = operations.Public(ctx, s.URL(), &tls.Config{RootCAs: roots}); err == nil {
+	if err = operations.Public(ctx, s.URL(), frontend.URL, &tls.Config{RootCAs: roots}); err == nil {
 		t.Fatal("missing client assets reported healthy")
 	}
 }

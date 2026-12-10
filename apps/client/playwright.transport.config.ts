@@ -6,6 +6,7 @@ if (!file)
   throw new Error("Run pnpm test:transport so certificates and both listeners are available");
 const config = JSON.parse(fs.readFileSync(file, "utf8")) as { spki: string };
 const runDirectory = path.join(path.dirname(file), `browser-${Date.now()}`);
+const splitOrigin = process.env.DASHDEVIL_SPLIT_ORIGIN;
 export default defineConfig({
   testDir: "./tests/browser",
   testMatch: process.env.DASHDEVIL_CHAT_TESTS
@@ -48,17 +49,31 @@ export default defineConfig({
   outputDir: runDirectory,
   reporter: [["list"], ["json", { outputFile: path.join(runDirectory, "results.json") }]],
   use: {
-    baseURL: "https://127.0.0.1:4173",
+    baseURL: splitOrigin ?? "https://127.0.0.1:4173",
     channel: "chrome",
     // Scope local HTTPS trust to this certificate's public key. WebTransport
-    // separately uses its short-lived certificate hash, with no UDP bypass.
-    launchOptions: { args: [`--ignore-certificate-errors-spki-list=${config.spki}`] },
+    // uses the discovery hash in dev. The built client instead uses Chrome's
+    // test-only WebTransport trust mode for the ephemeral certificate.
+    launchOptions: {
+      args: [
+        `--ignore-certificate-errors-spki-list=${config.spki}`,
+        ...(splitOrigin
+          ? [
+              "--webtransport-developer-mode",
+              "--host-resolver-rules=MAP *.dashdevil.test 127.0.0.1",
+              "--no-proxy-server",
+            ]
+          : []),
+      ],
+    },
     screenshot: "only-on-failure",
     video: "on",
     trace: "off",
   },
   webServer: {
-    command: "pnpm exec vite --host 127.0.0.1 --port 4173 --strictPort",
+    command: splitOrigin
+      ? "pnpm exec vite build && pnpm exec vite preview --host 127.0.0.1 --port 4173 --strictPort"
+      : "pnpm exec vite --host 127.0.0.1 --port 4173 --strictPort",
     url: "https://127.0.0.1:4173/transport.html",
     ignoreHTTPSErrors: true,
     reuseExistingServer: false,

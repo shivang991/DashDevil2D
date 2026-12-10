@@ -26,11 +26,11 @@ export function Avatar({
   className?: string;
   imageClassName?: string;
 }) {
-  const [server, setServer] = useState(import.meta.env.DEV ? "" : location.origin);
+  const [server, setServer] = useState("");
   const [failed, setFailed] = useState("");
   useEffect(() => {
     let active = true;
-    if (!bot && avatar && import.meta.env.DEV)
+    if (!bot && avatar)
       void connectionOptions()
         .then(({ server }) => {
           if (active) setServer(server);

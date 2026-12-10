@@ -3,15 +3,11 @@ import {
   AdmissionOperationJoin,
   AdmissionOperationResume,
 } from "@dashdevil/contracts/protocol";
-import { PairedConnection, type ConnectionOptions } from "../game/multiplayer/PairedConnection";
+import { PairedConnection } from "../game/multiplayer/PairedConnection";
+import { connectionOptions } from "./account";
 import "../index.css";
 
-const config: ConnectionOptions = import.meta.env.DEV
-  ? await fetch("/__transport-config").then((response) => {
-      if (!response.ok) throw new Error("Start the HTTPS transport development command first");
-      return response.json() as Promise<ConnectionOptions>;
-    })
-  : { server: location.origin };
+const config = await connectionOptions();
 const connection = new PairedConnection({ ...config, diagnostic: true }, (state) => {
   const fields: Record<string, string | number> = {
     status: state.status,

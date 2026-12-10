@@ -14,6 +14,7 @@ test("two React participants adopt host mode, ready and share a physics-free cou
     for (const page of pages) {
       await page.goto("/");
       await loginTestAccount(page);
+      await page.reload();
       await expect(page.getByText("Test_Driver", { exact: true })).toBeVisible();
     }
     await pages[0].getByRole("button", { name: /Road Rage/ }).click();

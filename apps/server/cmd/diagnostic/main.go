@@ -16,7 +16,7 @@ import (
 func main() {
 	var c server.Config
 	var roundConfig, roadRageConfig string
-	var operatorAddress string
+	var operatorAddress, publicBackend string
 	var database string
 	var drainTimeout, stopGrace time.Duration
 	var checkReady, requestDrain, checkPublic, checkConfig bool
@@ -37,6 +37,7 @@ func main() {
 	flag.DurationVar(&drainTimeout, "drain-timeout", 3*time.Minute, "maximum planned-maintenance wait for active rounds")
 	flag.BoolVar(&checkReady, "check-ready", false, "probe the private operator readiness endpoint and exit")
 	flag.BoolVar(&requestDrain, "request-drain", false, "request private maintenance, wait for complete drain and exit")
+	flag.StringVar(&publicBackend, "public-backend", "", "backend HTTPS origin for the public probe (defaults to --origin)")
 	flag.BoolVar(&checkPublic, "check-public", false, "verify public client, admission and HTTP/3 UDP and exit")
 	flag.DurationVar(&stopGrace, "stop-grace-period", 200*time.Second, "supervisor stop grace; must exceed drain timeout by at least 15 seconds")
 	flag.BoolVar(&checkConfig, "check-config", false, "validate maintenance durations without starting listeners")
@@ -60,7 +61,10 @@ func main() {
 		if requestDrain {
 			err = operations.Drain(ctx, operatorAddress)
 		} else if checkPublic {
-			err = operations.Public(ctx, c.Origin, nil)
+			if publicBackend == "" {
+				publicBackend = c.Origin
+			}
+			err = operations.Public(ctx, publicBackend, c.Origin, nil)
 		} else {
 			err = operations.Ready(ctx, operatorAddress)
 		}

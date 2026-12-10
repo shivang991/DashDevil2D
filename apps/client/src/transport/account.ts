@@ -9,6 +9,17 @@ export interface Account {
   expires: string;
 }
 export async function connectionOptions(signal?: AbortSignal): Promise<ConnectionOptions> {
+  const configured = import.meta.env.VITE_BACKEND_ORIGIN;
+  if (configured !== undefined) {
+    const error = "VITE_BACKEND_ORIGIN must be a bare HTTPS origin";
+    if (!/^https:\/\/[^/?#@\\\s]+\/?$/i.test(configured)) throw new Error(error);
+    try {
+      const { origin } = new URL(configured);
+      return { server: origin };
+    } catch {
+      throw new Error(error);
+    }
+  }
   if (!import.meta.env.DEV) return { server: location.origin };
   const response = await fetch("/__transport-config", { signal });
   if (!response.ok) throw new Error("Login unavailable. Try again shortly");

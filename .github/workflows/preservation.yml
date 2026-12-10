@@ -25,6 +25,12 @@ jobs:
       - run: pnpm test:transport
       - run: pnpm test:accounts
       - run: pnpm test:rooms
+      - name: Sibling HTTPS frontend and backend
+        run: |
+          pnpm test:transport --split
+          pnpm test:rooms --split
+          pnpm test:accounts --split
+          node apps/client/scripts/transport.mjs --test --chat --split
       - run: pnpm test:bots
       - run: pnpm test:groups
       - run: pnpm test:finality

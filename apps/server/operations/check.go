@@ -95,10 +95,12 @@ func Drain(ctx context.Context, address string) error {
 // and HTTP/3 UDP reachability. It allocates no room and is not a browser playtest.
 // tlsConfig exists for explicitly trusted local-CA integration tests; callers
 // must never supply InsecureSkipVerify or production fingerprint overrides.
-func Public(ctx context.Context, origin string, tlsConfig *tls.Config) error {
-	u, err := url.Parse(origin)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.User != nil || u.Fragment != "" {
-		return errors.New("one HTTPS origin required")
+func Public(ctx context.Context, backend, origin string, tlsConfig *tls.Config) error {
+	for _, endpoint := range []string{origin, backend} {
+		u, err := url.Parse(endpoint)
+		if err != nil || u.Scheme != "https" || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.User != nil || u.Fragment != "" {
+			return errors.New("one HTTPS origin required")
+		}
 	}
 	if tlsConfig != nil && tlsConfig.InsecureSkipVerify {
 		return errors.New("public probes require certificate validation")
@@ -120,7 +122,7 @@ func Public(ctx context.Context, origin string, tlsConfig *tls.Config) error {
 	if err != nil {
 		return err
 	}
-	request, _ = http.NewRequestWithContext(ctx, "POST", origin+"/admission", bytes.NewReader(wire))
+	request, _ = http.NewRequestWithContext(ctx, "POST", backend+"/admission", bytes.NewReader(wire))
 	request.Header.Set("Origin", origin)
 	request.Header.Set("Content-Type", "application/octet-stream")
 	response, err = client.Do(request)
@@ -137,9 +139,23 @@ func Public(ctx context.Context, origin string, tlsConfig *tls.Config) error {
 	if err != nil || response.StatusCode != 409 || !ok || problem.Code != 1 || problem.ExpectedVersion != p.ProtocolVersion {
 		return errors.New("public binary admission/version probe failed")
 	}
+	if response.Header.Get("Access-Control-Allow-Origin") != origin || response.Header.Get("Access-Control-Allow-Credentials") != "true" {
+		return errors.New("public admission credentialed CORS probe failed")
+	}
+	request, _ = http.NewRequestWithContext(ctx, "POST", backend+"/admission", bytes.NewReader(wire))
+	request.Header.Set("Origin", "null")
+	request.Header.Set("Content-Type", "application/octet-stream")
+	response, err = client.Do(request)
+	if err != nil {
+		return err
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusForbidden {
+		return errors.New("public admission accepted an unapproved origin")
+	}
 	quic := &http3.Transport{TLSClientConfig: tlsConfig}
 	defer quic.Close()
-	request, _ = http.NewRequestWithContext(ctx, "GET", origin+"/gameplay", nil)
+	request, _ = http.NewRequestWithContext(ctx, "GET", backend+"/gameplay", nil)
 	request.Header.Set("Origin", origin)
 	response, err = (&http.Client{Transport: quic, Timeout: 10 * time.Second}).Do(request)
 	if err != nil {
