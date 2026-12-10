@@ -21,7 +21,7 @@ services:
       - --address
       - 0.0.0.0:8443
       - --origin
-      - https://${PUBLIC_HOST:?Set PUBLIC_HOST to your DNS hostname}
+      - ${FRONTEND_ORIGIN:-https://${PUBLIC_HOST:?Set PUBLIC_HOST to your DNS hostname}}
       - --database
       - /var/lib/dashdevil/accounts.sqlite
       - --admin-address

@@ -98,3 +98,9 @@ Menu (`/`), Long Drive (`/long-drive`), Drag Race (`/multiplayer/drag-race`), an
 Long Drive reload starts a fresh run. Multiplayer reload attempts same-tab seat recovery; a shared mode URL never joins a room without credentials. Recovered room mode replaces the requested mode URL. In-app navigation and browser Back/Forward ask before ending a run or explicitly leaving a room; refresh keeps reconnect credentials.
 
 Run `pnpm --filter @dashdevil/client exec playwright test navigation.spec.ts` for development routing, or build then prefix that command with `DASHDEVIL_PREVIEW_TESTS=1` for production assets. Run `pnpm test:rooms` for authenticated recovery and leave coverage.
+
+### Separate Netlify frontend
+
+Use sibling HTTPS domains so the backend’s host-only SameSite=Strict session cookie works. For example, assign Netlify the custom domain `play.example.com`. At the repository root, build with `pnpm --filter @dashdevil/client build` and publish `apps/client/dist`. Set `VITE_BACKEND_ORIGIN=https://api.example.com` in the frontend build environment and rebuild after changes. Configure a Netlify SPA fallback from `/*` to `/index.html` (status 200) for direct room links.
+
+In `infra/.env`, set `PUBLIC_HOST=api.example.com` for DNS and TLS and `FRONTEND_ORIGIN=https://play.example.com` for browser access. Recreate the backend after changing the trusted origin. Publish TCP and UDP 443 on the backend. The public probe loads the frontend, sends admission to the backend with the frontend Origin header, then checks HTTP/3 on the backend.
