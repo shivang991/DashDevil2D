@@ -19,6 +19,7 @@ type botDriver struct {
 	releaseAt    uint64
 	refreshAt    uint64
 	plan         p.Control
+	chasingBoost bool
 }
 
 func setBotDriver(r *room, index p.SeatIndex, tuning botTuningFile) {
@@ -101,6 +102,7 @@ type botRoadView struct {
 
 type botRivalView struct {
 	gap       float64
+	boosting  bool
 	lateral   float64
 	health    uint32
 	protected bool
@@ -116,7 +118,8 @@ func (b *botDriver) observe(state simulation.State) botRoadView {
 	rival := state.Cars[1-b.index]
 	gap := rival.Progress - view.car.Progress
 	if gap >= -(height-cameraY)/scale && gap <= view.ahead {
-		view.rival = &botRivalView{gap: gap, lateral: rival.Lateral, health: rival.Hp, protected: rival.ProtectionUs > state.TimeUs}
+		view.rival = &botRivalView{gap: gap, lateral: rival.Lateral, health: rival.Hp,
+			boosting: rival.Flags&p.CarFlagsNOSActive != 0, protected: rival.ProtectionUs > state.TimeUs}
 	}
 	for _, object := range state.Objects {
 		distance := object.Distance - view.car.Progress
@@ -206,8 +209,10 @@ func steeringToward(lane, target int) p.Control {
 func (b *botDriver) roadRageStrategy(view botRoadView, score *[3]float64) bool {
 	rival, car, g := view.rival, view.car, b.gameplay
 	if rival == nil || b.random.Float64() >= b.tuning.Accuracy {
-		return false
+		return b.chasingBoost
 	}
+	// Keep chasing if a boosting rival pulls beyond the visible road.
+	b.chasingBoost = rival.gap > 0 && rival.boosting
 	lane := max(0, min(2, int(math.Round(rival.lateral/g.LaneSpacing))+1))
 	attack := !rival.protected && (car.ProtectionUs > view.elapsedUs ||
 		(car.Hp >= rival.health && b.random.Float64() < b.tuning.Aggression) ||
@@ -223,5 +228,5 @@ func (b *botDriver) roadRageStrategy(view botRoadView, score *[3]float64) bool {
 		}
 	}
 	// Close the gap to an opponent in reach, or pull away when protecting HP.
-	return (attack && rival.gap > g.CarHeight) || (!attack && rival.gap <= 0 && rival.gap > -2*g.CarHeight)
+	return b.chasingBoost || rival.gap > g.CarHeight || (!attack && rival.gap <= 0 && rival.gap > -2*g.CarHeight)
 }

@@ -73,6 +73,38 @@ func TestBotRoundsCaptureLastValidTuning(t *testing.T) {
 	}
 }
 
+func TestRoadRageBotPursuesBoostingLeader(t *testing.T) {
+	settings, err := configuration.Capture([]byte(p.DefaultConfigurationJSON), "road-rage", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	driver := newBotDriver(p.SeatIndexPlayer2, settings.Context(1), botTuningFile{}, 1)
+	driver.tuning = botTuning{Accuracy: 1}
+	var state simulation.State
+	bot, player := &state.Cars[1], &state.Cars[0]
+	bot.Lane, bot.NormalSpeed, bot.Progress = p.LaneMiddle, 100, 1000
+	bot.Hp, player.Hp = 1, 3
+	player.Progress = bot.Progress + 2*driver.gameplay.CarHeight
+	player.Flags = p.CarFlagsNOSActive
+	check := func(want p.Control) {
+		t.Helper()
+		if got := driver.choose(driver.observe(state), .2); got != want {
+			t.Fatalf("player progress %v: got control %v, want %v", player.Progress, got, want)
+		}
+	}
+	check(p.ControlNOS)
+	player.Progress += driver.observe(state).ahead
+	player.Flags = 0
+	check(p.ControlNOS)
+	state.Objects = []p.ObjectState{{Lane: bot.Lane, Distance: bot.Progress + 30, Flags: uint8(p.ObjectKindObstacle)}}
+	check(p.ControlLeft)
+	state.Objects = nil
+	player.Progress = bot.Progress - 1
+	check(p.ControlLeft)
+	player.Progress -= driver.observe(state).ahead
+	check(p.ControlNone)
+}
+
 func TestBotDrivingIgnoresUnseenTrackAndOpponentInput(t *testing.T) {
 	for _, mode := range []string{"drag-race", "road-rage"} {
 		t.Run(mode, func(t *testing.T) {
