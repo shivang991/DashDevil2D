@@ -64,6 +64,7 @@ export function playingFixture(mode: MultiplayerMode) {
     context,
     roundId: room.roundId,
     startUs: room.startUs,
+    pingSamplesMs: [95],
   };
   return { frame, state };
 }

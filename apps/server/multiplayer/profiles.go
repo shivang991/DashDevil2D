@@ -66,7 +66,7 @@ func (s *Server) expireAccountSeatsLocked(now time.Time) []*room {
 	return changed
 }
 
-// Unbound seats exist only in the stationary diagnostic and native fixtures.
+// Guest and diagnostic seats are governed by room lifetime.
 func (seat *seat) accountLive(now time.Time) bool {
 	return seat.accountSession == "" || now.Before(seat.accountExpires)
 }
@@ -77,7 +77,7 @@ func (s *Server) PublishProfile(next accounts.User) {
 	for _, r := range s.rooms {
 		modified := false
 		for _, seat := range r.seats {
-			if seat != nil && seat.accountID == next.ID {
+			if seat != nil && seat.accountID != 0 && seat.accountID == next.ID {
 				seat.savedName, seat.savedAvatar = next.Username, next.Avatar
 				modified = true
 			}

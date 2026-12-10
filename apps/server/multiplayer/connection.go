@@ -1,8 +1,10 @@
 package multiplayer
 
 import (
+	"crypto/rand"
 	"errors"
 	"fmt"
+	"math/big"
 	"sync"
 	"time"
 
@@ -132,7 +134,7 @@ func (h Handle) Disconnected() {
 			}
 			connection.seat.connected = false
 			for _, other := range connection.seat.room.seats {
-				if other != nil {
+				if other != nil && !other.bot {
 					other.ready = false
 				}
 			}
@@ -174,6 +176,9 @@ func (s *Server) broadcast(r *room) {
 			if seat.ready {
 				flags |= p.SeatFlagsReady
 			}
+			if seat.bot {
+				flags |= p.SeatFlagsBot
+			}
 			if seat.returned {
 				flags |= p.SeatFlagsReturned
 			}
@@ -197,6 +202,10 @@ func (s *Server) broadcast(r *room) {
 }
 func (connection *connection) roomCommand(command p.RoomCommand) error {
 	s := connection.server
+	var tuning botTuningRead
+	if command.Command == p.RoomCommandCodeStart {
+		tuning = readBotTuning(s.config.BotTuningPath)
+	}
 	s.mu.Lock()
 	participant := connection.seat
 	r := participant.room
@@ -276,11 +285,43 @@ func (connection *connection) roomCommand(command p.RoomCommand) error {
 			r.settings = config
 			r.mode = command.Mode
 			for _, other := range r.seats {
-				if other != nil {
+				if other != nil && !other.bot {
 					other.ready = false
 				}
 			}
 		}
+	case p.RoomCommandCodeSummonBot, p.RoomCommandCodeRemoveBot:
+		if r.phase != p.RoomPhaseLobby || participant.index != r.host {
+			s.mu.Unlock()
+			return errors.New("Only the host may manage a bot in the lobby")
+		}
+		opponent := 1 - participant.index
+		if command.Command == p.RoomCommandCodeSummonBot {
+			if r.seats[opponent] != nil || s.nextID == p.CounterMax {
+				s.mu.Unlock()
+				return errors.New("Summoning requires a vacant opponent seat")
+			}
+			identity, err := rand.Int(rand.Reader, big.NewInt(int64(len(botIdentities))))
+			if err != nil {
+				s.mu.Unlock()
+				return err
+			}
+			bot := botIdentities[identity.Int64()]
+			s.nextID++
+			r.seats[opponent] = &seat{
+				room: r, index: opponent, session: s.nextID, generation: 1, inputGeneration: 1, bot: true,
+				name: bot.Name, avatar: bot.Avatar, connected: true, ready: true, focused: true,
+			}
+			participant.ready = false
+			r.invitationEpoch++
+		} else {
+			if r.seats[opponent] == nil || !r.seats[opponent].bot {
+				s.mu.Unlock()
+				return errors.New("No opponent bot to remove")
+			}
+			s.removeSeatLocked(r, opponent)
+		}
+		resetIdle = true
 	case p.RoomCommandCodeReady:
 		if r.phase != p.RoomPhaseLobby || command.Ready == p.WireBooleanTrue && !participant.focused {
 			s.mu.Unlock()
@@ -301,8 +342,9 @@ func (connection *connection) roomCommand(command p.RoomCommand) error {
 			s.mu.Unlock()
 			return fmt.Errorf("Only host may start from the lobby")
 		}
+		botMatch := r.seats[1-participant.index] != nil && r.seats[1-participant.index].bot
 		for _, other := range r.seats {
-			if other == nil || !other.connected || !other.ready || !other.focused {
+			if other == nil || !other.connected || (!botMatch && !other.ready) || !other.focused {
 				s.mu.Unlock()
 				return fmt.Errorf("Two connected, focused, ready players required")
 			}
@@ -325,6 +367,9 @@ func (connection *connection) roomCommand(command p.RoomCommand) error {
 		s.refreshRoomIdentityLocked(r)
 		for i, seat := range r.seats {
 			r.racers[i] = p.RacerIdentity{Name: seat.name, Avatar: seat.avatar}
+			if seat.bot {
+				r.racers[i].Bot = p.WireBooleanTrue
+			}
 		}
 		s.cleanupAvatarsLocked()
 		r.roundID++
@@ -335,7 +380,14 @@ func (connection *connection) roomCommand(command p.RoomCommand) error {
 			s.mu.Unlock()
 			return e
 		}
+		if botMatch {
+			s.botTuning.accept(tuning, s.config.Logger)
+			setBotDriver(r, 1-participant.index, s.botTuning)
+		}
 		for _, other := range r.seats {
+			if other.bot {
+				continue
+			}
 			other.installedRound = 0
 			select {
 			case other.connection.rounds <- struct{}{}:
@@ -348,13 +400,13 @@ func (connection *connection) roomCommand(command p.RoomCommand) error {
 			return fmt.Errorf("Return to Lobby requires a finalized round")
 		}
 		participant.returned = true
-		if r.seats[1-participant.index] == nil || r.seats[1-participant.index].returned {
+		if r.seats[1-participant.index] == nil || r.seats[1-participant.index].returned || r.seats[1-participant.index].bot {
 			// Keep the outcome for reserved seats recovering in the lobby.
 			r.phase = p.RoomPhaseLobby
 			s.refreshRoomIdentityLocked(r)
 			s.cleanupAvatarsLocked()
 			for _, other := range r.seats {
-				if other != nil {
+				if other != nil && !other.bot {
 					other.ready = false
 				}
 			}
@@ -382,4 +434,10 @@ func (connection *connection) roomCommand(command p.RoomCommand) error {
 	s.mu.Unlock()
 	s.broadcast(r)
 	return nil
+}
+
+var botIdentities = [...]p.RacerIdentity{
+	{Name: "Apex", Avatar: "bot-apex"},
+	{Name: "Switchback", Avatar: "bot-switchback"},
+	{Name: "Redline", Avatar: "bot-redline"},
 }

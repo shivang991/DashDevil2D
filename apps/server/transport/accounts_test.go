@@ -72,14 +72,14 @@ func TestAccountLoginSurvivesRestart(t *testing.T) {
 	}
 }
 
-func TestGuestsCannotAdmitOrRecoverMultiplayer(t *testing.T) {
+func TestGuestsCannotJoinOrRecoverWithoutCredential(t *testing.T) {
 	store, err := accounts.Open(filepath.Join(t.TempDir(), "accounts.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { store.Close() })
 	s, c, _ := configuredServer(t, appserver.Config{Accounts: store})
-	for _, operation := range []p.AdmissionOperation{p.AdmissionOperationCreate, p.AdmissionOperationJoin, p.AdmissionOperationResume} {
+	for _, operation := range []p.AdmissionOperation{p.AdmissionOperationJoin, p.AdmissionOperationResume} {
 		status, _ := admit(t, s, c, p.AdmissionRequest{Version: p.ProtocolVersion, Operation: operation, Name: "Spoofed"}, origin)
 		if status != 401 {
 			t.Fatalf("guest operation %d: %d", operation, status)

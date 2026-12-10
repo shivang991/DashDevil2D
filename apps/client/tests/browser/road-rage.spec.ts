@@ -129,7 +129,7 @@ test(
         });
       if (!defaults) {
         await pages[1].getByRole("button", { name: "Return to Lobby", exact: true }).click();
-        await expect(pages[1].getByText("Waiting for other player to return…")).toBeVisible();
+        await expect(pages[1].getByText("Waiting for player to return…")).toBeVisible();
         await pages[0].getByRole("button", { name: "Return to Lobby", exact: true }).click();
         await expect(pages[0].getByLabel("Multiplayer mode")).toBeVisible();
         await pages[0].getByRole("button", { name: "Drag Race", exact: true }).click();

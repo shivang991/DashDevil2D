@@ -20,6 +20,7 @@ func main() {
 	var database string
 	var drainTimeout, stopGrace time.Duration
 	var checkReady, requestDrain, checkPublic, checkConfig bool
+	flag.BoolVar(&c.AdmissionProxy, "private-admission-proxy", false, "trust the private nginx client IP header for admission rate limiting")
 	flag.IntVar(&c.RoomLimit, "room-limit", 50, "maximum existing rooms, including reservations (1-10000)")
 	flag.StringVar(&c.Address, "address", "127.0.0.1:8443", "TCP and UDP listen address")
 	flag.StringVar(&c.Origin, "origin", "https://127.0.0.1:4173", "exact permitted website origin")
@@ -31,6 +32,7 @@ func main() {
 	flag.BoolVar(&c.Diagnostic, "diagnostic", false, "stationary Stage 4 diagnostic instead of product rooms")
 	flag.StringVar(&roundConfig, "drag-race-config", "", "explicit validated Drag Race configuration overrides JSON")
 	flag.StringVar(&roadRageConfig, "road-rage-config", "", "explicit validated Road Rage configuration overrides JSON")
+	flag.StringVar(&c.BotTuningPath, "bot-tuning", os.Getenv("DASHDEVIL_BOT_TUNING"), "shared bot tuning JSON reloaded for each new practice round")
 	flag.StringVar(&operatorAddress, "admin-address", "", "private loopback operator listener (disabled unless set)")
 	flag.DurationVar(&drainTimeout, "drain-timeout", 3*time.Minute, "maximum planned-maintenance wait for active rounds")
 	flag.BoolVar(&checkReady, "check-ready", false, "probe the private operator readiness endpoint and exit")

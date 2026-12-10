@@ -11,7 +11,7 @@ func (s *Server) Presence(session string, roomID uint32) (int64, map[string]int)
 	var pinned int64
 	for _, r := range s.rooms {
 		for i, seat := range r.seats {
-			if seat == nil {
+			if seat == nil || seat.accountSession == "" {
 				continue
 			}
 			if seat.connected {

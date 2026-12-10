@@ -10,6 +10,7 @@ const test = process.argv.includes("--test");
 const chat = process.argv.includes("--chat");
 const admin = process.argv.includes("--admin");
 const accounts = process.argv.includes("--accounts");
+const bots = process.argv.includes("--bots");
 const dense = process.argv.includes("--dense");
 const failures = process.argv.includes("--failures");
 const responsibility = process.argv.includes("--responsibility");
@@ -28,6 +29,7 @@ const rooms =
   chat ||
   admin ||
   accounts ||
+  bots ||
   dense ||
   failures ||
   responsibility ||
@@ -139,22 +141,22 @@ function retainEvidence(code) {
   const dirty = spawnSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8" }).stdout;
   const hashes = Object.fromEntries(
     [
-      "infra/dense-drag-race.json",
-      "infra/dense-road-rage.json",
+      "apps/client/tests/browser/fixtures/dense-drag-race.json",
+      "apps/client/tests/browser/fixtures/dense-road-rage.json",
       "apps/client/tests/browser/dense.spec.ts",
-      "infra/failures-drag-race.json",
-      "infra/failures-road-rage.json",
+      "apps/client/tests/browser/fixtures/failures-drag-race.json",
+      "apps/client/tests/browser/fixtures/failures-road-rage.json",
       "apps/client/tests/browser/failures.spec.ts",
-      "infra/responsibility-track.json",
+      "apps/client/tests/browser/fixtures/responsibility-track.json",
       "packages/contracts/race/responsibility.json",
       "apps/client/tests/browser/responsibility.spec.ts",
       "apps/client/tests/browser/responsibility.html",
       "apps/server/simulation/contacts.go",
       "apps/client/src/game/multiplayer/RaceSession.ts",
-      "infra/road-rage-track.json",
+      "apps/client/tests/browser/fixtures/road-rage-track.json",
       "packages/contracts/race/road-rage.json",
       "apps/client/tests/browser/road-rage.spec.ts",
-      "infra/lifecycle-boundaries.json",
+      "apps/client/tests/browser/fixtures/lifecycle-boundaries.json",
       "apps/client/tests/browser/boundaries.spec.ts",
       ...["multiplayer", "accounthttp", "server", "transport"].flatMap((directory) =>
         fs
@@ -164,7 +166,7 @@ function retainEvidence(code) {
           .map((name) => `apps/server/${directory}/${name}`),
       ),
       "apps/client/tests/browser/groups.spec.ts",
-      "infra/finality-track.json",
+      "apps/client/tests/browser/fixtures/finality-track.json",
       "apps/client/tests/browser/finality.spec.ts",
       "packages/simulation/multiplayer.ts",
       "apps/server/simulation/simulation.go",
@@ -179,9 +181,9 @@ function retainEvidence(code) {
       "packages/contracts/race/fixtures.json",
       "packages/contracts/race/objects.json",
       "packages/contracts/race/contacts.json",
-      "infra/contacts-track.json",
-      "infra/hearts-track.json",
-      "infra/clear-track.json",
+      "apps/client/tests/browser/fixtures/contacts-track.json",
+      "apps/client/tests/browser/fixtures/hearts-track.json",
+      "apps/client/tests/browser/fixtures/clear-track.json",
       "packages/contracts/configuration/defaults.json",
       "pnpm-lock.yaml",
     ].map((file) => [
@@ -210,29 +212,29 @@ function retainEvidence(code) {
           : failures
             ? "validated empty long rounds in both modes; 60s application bandwidth, stalled input writer and paired fresh-control recovery"
             : responsibility
-              ? "validated infra/responsibility-track.json; empty track, 6HP, 15s; native contact damage and application-delayed authority reversal"
+              ? "validated apps/client/tests/browser/fixtures/responsibility-track.json; empty track, 6HP, 15s; native contact damage and application-delayed authority reversal"
               : rage
-                ? "validated infra/road-rage-track.json: 8s, 6HP, 200-unit slices; mode changes, deadline and rematch"
+                ? "validated apps/client/tests/browser/fixtures/road-rage-track.json: 8s, 6HP, 200-unit slices; mode changes, deadline and rematch"
                 : rageDefault
                   ? "shipped default Road Rage; obstacle survival and HP elimination"
                   : boundaries
-                    ? "default Drag Race with validated infra/lifecycle-boundaries.json: 2s grace, 2s idle, 1s warning; native room actions and transport loss"
+                    ? "default Drag Race with validated apps/client/tests/browser/fixtures/lifecycle-boundaries.json: 2s grace, 2s idle, 1s warning; native room actions and transport loss"
                     : groups
-                      ? "validated infra/finality-track.json; 1Hz test tick-boundary finish, pending-group recovery baseline capture"
+                      ? "validated apps/client/tests/browser/fixtures/finality-track.json; 1Hz test tick-boundary finish, pending-group recovery baseline capture"
                       : finality
-                        ? "validated infra/clear-track.json; delayed room state, outcome before incomplete recovery baseline, swapped seats"
+                        ? "validated apps/client/tests/browser/fixtures/clear-track.json; delayed room state, outcome before incomplete recovery baseline, swapped seats"
                         : maintenance
                           ? "default Drag Race; completed and active rooms under a two-second test maintenance deadline"
                           : lifecycle
                             ? "shipped default Drag Race; menu/focus, paired recovery, shared results and reused-connection rematch"
                             : contacts
-                              ? "validated infra/contacts-track.json; swept returns, overtaking and persistent tailgating"
+                              ? "validated apps/client/tests/browser/fixtures/contacts-track.json; swept returns, overtaking and persistent tailgating"
                               : objects
                                 ? hearts
-                                  ? "validated infra/hearts-track.json; reserved heart contention and confirmed finish"
+                                  ? "validated apps/client/tests/browser/fixtures/hearts-track.json; reserved heart contention and confirmed finish"
                                   : "shipped default Drag Race configuration; random server seed; obstacles and HP elimination"
                                 : race
-                                  ? "validated infra/clear-track.json; real room driving and confirmed finish"
+                                  ? "validated apps/client/tests/browser/fixtures/clear-track.json; real room driving and confirmed finish"
                                   : rooms
                                     ? "React private rooms; random server seed; round zero and released controls"
                                     : "current-protocol diagnostic continuation, seed 1, frozen positions 100.125/20000.5, released controls",
@@ -277,28 +279,28 @@ const server = spawn(
     ...(dense
       ? [
           "--drag-race-config",
-          path.join(root, "infra/dense-drag-race.json"),
+          path.join(root, "apps/client/tests/browser/fixtures/dense-drag-race.json"),
           "--road-rage-config",
-          path.join(root, "infra/dense-road-rage.json"),
+          path.join(root, "apps/client/tests/browser/fixtures/dense-road-rage.json"),
         ]
       : []),
     ...(failures
       ? [
           "--drag-race-config",
-          path.join(root, "infra/failures-drag-race.json"),
+          path.join(root, "apps/client/tests/browser/fixtures/failures-drag-race.json"),
           "--road-rage-config",
-          path.join(root, "infra/failures-road-rage.json"),
+          path.join(root, "apps/client/tests/browser/fixtures/failures-road-rage.json"),
         ]
       : []),
     ...(responsibility
-      ? ["--road-rage-config", path.join(root, "infra/responsibility-track.json")]
+      ? ["--road-rage-config", path.join(root, "apps/client/tests/browser/fixtures/responsibility-track.json")]
       : []),
-    ...(rage
+    ...(rage || bots
       ? [
           "--road-rage-config",
-          path.join(root, "infra/road-rage-track.json"),
+          path.join(root, "apps/client/tests/browser/fixtures/road-rage-track.json"),
           "--drag-race-config",
-          path.join(root, "infra/clear-track.json"),
+          path.join(root, "apps/client/tests/browser/fixtures/clear-track.json"),
         ]
       : []),
     ...(maintenance ? ["--admin-address", "127.0.0.1:8444", "--drain-timeout", "2s"] : []),
@@ -309,14 +311,14 @@ const server = spawn(
           path.join(
             root,
             boundaries
-              ? "infra/lifecycle-boundaries.json"
+              ? "apps/client/tests/browser/fixtures/lifecycle-boundaries.json"
               : groups
-                ? "infra/finality-track.json"
+                ? "apps/client/tests/browser/fixtures/finality-track.json"
                 : hearts
-                  ? "infra/hearts-track.json"
+                  ? "apps/client/tests/browser/fixtures/hearts-track.json"
                   : contacts
-                    ? "infra/contacts-track.json"
-                    : "infra/clear-track.json",
+                    ? "apps/client/tests/browser/fixtures/contacts-track.json"
+                    : "apps/client/tests/browser/fixtures/clear-track.json",
           ),
         ]
       : []),
@@ -372,10 +374,11 @@ const env = {
   DASHDEVIL_OBJECT_TESTS: objects ? "1" : "",
   DASHDEVIL_HEART_TESTS: hearts ? "1" : "",
   DASHDEVIL_RACE_TESTS: race ? "1" : "",
-  DASHDEVIL_ROOM_TESTS: rooms ? "1" : "",
+  DASHDEVIL_ROOM_TESTS: rooms && !bots ? "1" : "",
   DASHDEVIL_CHAT_TESTS: chat ? "1" : "",
   DASHDEVIL_ADMIN_TESTS: admin ? "1" : "",
   DASHDEVIL_ACCOUNT_TESTS: accounts ? "1" : "",
+  DASHDEVIL_BOT_TESTS: bots ? "1" : "",
   DASHDEVIL_TEST_ACCOUNT_PASSWORD: testPassword,
   DASHDEVIL_TRANSPORT_CONFIG: configPath,
   DASHDEVIL_HTTPS_CERT: httpsCert,

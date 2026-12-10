@@ -25,11 +25,13 @@ type Config struct {
 	Now                                  func() time.Time
 	CodeStart                            func() (uint16, error)
 	Diagnostic                           bool
+	BotTuningPath                        string
 	DragRaceOverrides, RoadRageOverrides []byte
 	// Called under room ownership: allocate only; no I/O or multiplayer callbacks.
 	NewConnection func(Handle, p.Identity, p.Connection) Delivery
 }
 type Server struct {
+	botTuning       botTuningFile
 	chatRounds      []accounts.SharedRound
 	chatRun         string
 	chatDone        chan struct{}
@@ -48,6 +50,8 @@ type Server struct {
 	mu              sync.Mutex // serializes room, admission and connection ownership; never hold across I/O
 	rooms           map[string]*room
 	credentials     map[string]*seat
+	guestCreations  map[string]int
+	guestWindowEnd  time.Time
 	nextID          uint32
 	start           time.Time
 	stop            chan struct{}
@@ -73,6 +77,7 @@ type room struct {
 
 	id       uint32
 	code     string
+	guest    bool
 	seats    [2]*seat
 	revision uint32
 	host     p.SeatIndex
@@ -80,6 +85,7 @@ type room struct {
 	idle     time.Time
 }
 type seat struct {
+	bot              bool
 	accountSession   string
 	accountID        int64
 	accountChatID    int64

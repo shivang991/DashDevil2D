@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "configuration": "infra/clear-track.json with finishDistance 400",
+  "configuration": "apps/client/tests/browser/fixtures/clear-track.json with finishDistance 400",
   "expectations": "Worked examples: front edge = center + 40; normal 400 units/s; NOS 800 units/s; lateral speed 800 units/s. Event timestamps use half-up microseconds.",
   "scenarios": [
     {

@@ -41,6 +41,7 @@ import {
   RoomPhaseLobby,
   type RoomReply,
   type RoomState,
+  SeatFlagsBot,
   SeatFlagsConnected,
   VerificationDatagramBytes,
   type WireBoolean,
@@ -496,7 +497,9 @@ export class PairedConnection {
           if (previous?.phase !== message.value.phase && message.value.phase !== RoomPhaseEnded)
             this.releaseControls();
           if (previous?.phase === RoomPhaseCountdown && message.value.phase === RoomPhaseLobby)
-            this.state.notice = "Countdown cancelled. Both players must ready again.";
+            this.state.notice = previous.seats.some((seat) => seat.flags & SeatFlagsBot)
+              ? "Countdown cancelled. Start the round again."
+              : "Countdown cancelled. Both players must ready again.";
           this.state.connectedSeats = message.value.seats.filter(
             (seat) => seat.flags & SeatFlagsConnected,
           ).length;

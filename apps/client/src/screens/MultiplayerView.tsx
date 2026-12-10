@@ -8,16 +8,20 @@ import {
   ModeDragRace,
   ModeRoadRage,
   RoomCommandCodeReady,
+  RoomCommandCodeRemoveBot,
   RoomCommandCodeReturnToLobby,
   RoomCommandCodeSelectMode,
   RoomCommandCodeStart,
+  RoomCommandCodeSummonBot,
   RoomPhaseActive,
   RoomPhaseCountdown,
   RoomPhaseEnded,
   RoomPhaseLobby,
+  SeatFlagsBot,
   SeatFlagsConnected,
   SeatFlagsConnectedReady,
   SeatFlagsReady,
+  SeatFlagsReserved,
   SeatFlagsReturned,
   WireBooleanFalse,
   WireBooleanTrue,
@@ -46,6 +50,7 @@ interface MultiplayerViewProps {
   onBack: () => void;
   onModeChange?: (mode: MultiplayerMode) => void;
   navigationBlocked?: boolean;
+  guest?: boolean;
   playerName: string;
   playerAvatar?: string;
   state?: PairedState;
@@ -66,6 +71,7 @@ export function MultiplayerView({
   onBack,
   onModeChange,
   navigationBlocked = false,
+  guest = false,
   playerName,
   playerAvatar,
   state,
@@ -93,13 +99,18 @@ export function MultiplayerView({
   const connected = state?.status === "Connected";
   const pending = Boolean(state?.pending);
   const eligible = connected && !pending;
-  // Losing focus clears readiness on the server; remote focus is not exposed separately.
+  const opponent = room?.seats[1 - local];
+  const bot = Boolean(opponent && opponent.flags & SeatFlagsBot);
+  // Remote focus is not exposed separately. A bot round skips host readiness.
   const canStart =
     eligible &&
     focused &&
-    room?.seats.every(
-      (seat) => seat.session && (seat.flags & SeatFlagsConnectedReady) === SeatFlagsConnectedReady,
-    );
+    room?.seats.every((seat, index) => {
+      const required = bot && index === local ? SeatFlagsConnected : SeatFlagsConnectedReady;
+      return seat.session && (seat.flags & required) === required;
+    });
+  const vacant = Boolean(opponent && !opponent.session && !(opponent.flags & SeatFlagsReserved));
+  const canManageBot = host && room?.phase === RoomPhaseLobby && eligible;
   const ready = Boolean(room && room.seats[local].flags & SeatFlagsReady);
   const inRoom = Boolean(room && state?.identity && state.status !== "Disconnected");
   const finalized = Boolean(state?.outcome && state.outcome.roundId === room?.roundId);
@@ -203,7 +214,7 @@ export function MultiplayerView({
     </div>
   );
   const shownMode = inRoom ? room!.mode : selectedMode;
-  const showJoin = !inRoom && joinOpen;
+  const showJoin = !guest && !inRoom && joinOpen;
 
   // Admission closes the join dialog even if this room later expires remotely.
   const [previousInRoom, setPreviousInRoom] = useState(inRoom);
@@ -236,7 +247,7 @@ export function MultiplayerView({
     actions?.leave();
     setConfirmLeave(false);
   };
-  const startReady = ready && host && canStart;
+  const startReady = (ready || bot) && host && canStart;
   const toggleReady = () =>
     actions?.command(
       RoomCommandCodeReady,
@@ -290,7 +301,7 @@ export function MultiplayerView({
       <section
         className={
           race
-            ? "flex h-[min(100%,calc(min(560px,100vw_-_48px)*15/14_+_150px))] min-h-0 w-full max-w-[608px] flex-col gap-2 rounded-[24px] border border-neutral-700 p-[clamp(10px,2vw,22px)] has-[.multiplayer-debug]:h-[min(100%,calc(min(560px,100vw_-_48px)*15/14_+_270px))]"
+            ? "relative flex h-[min(100%,calc(min(560px,100vw_-_48px)*15/14_+_150px))] min-h-0 w-full max-w-[608px] flex-col gap-2 rounded-[24px] border border-neutral-700 p-[clamp(10px,2vw,22px)] has-[.multiplayer-debug]:h-[min(100%,calc(min(560px,100vw_-_48px)*15/14_+_270px))]"
             : `flex w-full min-w-0 flex-col ${inRoom ? "max-w-[640px] gap-4" : "max-w-[600px] gap-[clamp(18px,5vw,42px)]"}`
         }
       >
@@ -322,7 +333,7 @@ export function MultiplayerView({
               )}
               <div className="flex items-center justify-end" role="group" aria-label="App controls">
                 <SoundControl />
-                <MultiplayerChatControl />
+                {!guest && <MultiplayerChatControl />}
               </div>
             </header>
             <div
@@ -407,7 +418,7 @@ export function MultiplayerView({
                     id="create-room-caption"
                     className="block normal-case text-xs text-neutral-600 font-sans"
                   >
-                    Host your lobby. Invite a fellow omen.
+                    {guest ? "Practice against a bot." : "Host your lobby. Invite a fellow omen."}
                   </span>
                 </span>
               </Button>
@@ -415,19 +426,21 @@ export function MultiplayerView({
                 ref={joinButton}
                 variant="multiplayer"
                 size="multiplayer"
-                aria-label="Join Room"
-                aria-describedby="join-room-caption"
-                disabled={!state || pending}
+                aria-label={guest ? "Login to join devils" : "Join Room"}
+                aria-describedby={guest ? undefined : "join-room-caption"}
+                disabled={guest || !state || pending}
                 onClick={() => setJoinOpen(true)}
               >
                 <span className="min-w-0 text-left text-xl">
-                  Join Room
-                  <span
-                    id="join-room-caption"
-                    className="mode-caption block normal-case text-xs text-neutral-600 font-sans"
-                  >
-                    Got a code? Complete the ritual here.
-                  </span>
+                  {guest ? "Login to join devils" : "Join Room"}
+                  {!guest && (
+                    <span
+                      id="join-room-caption"
+                      className="mode-caption block normal-case text-xs text-neutral-600 font-sans"
+                    >
+                      Got a code? Complete the ritual here.
+                    </span>
+                  )}
                 </span>
               </Button>
             </div>
@@ -443,38 +456,40 @@ export function MultiplayerView({
                     </p>
                     <p className="min-h-4">{state?.pending && `${state.pending}…`}</p>
                   </div>
-                  <div className="room-code-control grid shrink-0 grid-cols-[auto_1fr] items-center gap-x-2 sm:gap-x-3">
-                    <p className="text-right text-[9px] uppercase tracking-widest text-neutral-400">
-                      Room code
-                    </p>
-                    <div className="flex items-center justify-between border border-neutral-700 pl-2 sm:pl-3 font-heading tracking-widest [&_svg]:size-4">
-                      <span
-                        className="select-all text-xl"
-                        data-testid="room-code"
-                        aria-label="Room code"
+                  {!guest && (
+                    <div className="room-code-control grid shrink-0 grid-cols-[auto_1fr] items-center gap-x-2 sm:gap-x-3">
+                      <p className="text-right text-[9px] uppercase tracking-widest text-neutral-400">
+                        Room code
+                      </p>
+                      <div className="flex items-center justify-between border border-neutral-700 pl-2 sm:pl-3 font-heading tracking-widest [&_svg]:size-4">
+                        <span
+                          className="select-all text-xl"
+                          data-testid="room-code"
+                          aria-label="Room code"
+                        >
+                          {state?.code}
+                        </span>
+                        <button
+                          type="button"
+                          className="header-icon-button"
+                          aria-label="Copy room code"
+                          onClick={() => void copyCode()}
+                        >
+                          {copy === "Copied" ? (
+                            <Check aria-hidden="true" />
+                          ) : (
+                            <Copy aria-hidden="true" />
+                          )}
+                        </button>
+                      </div>
+                      <p
+                        className="col-span-2 h-5 text-right text-[10px] leading-tight text-neutral-400"
+                        role="status"
                       >
-                        {state?.code}
-                      </span>
-                      <button
-                        type="button"
-                        className="header-icon-button"
-                        aria-label="Copy room code"
-                        onClick={() => void copyCode()}
-                      >
-                        {copy === "Copied" ? (
-                          <Check aria-hidden="true" />
-                        ) : (
-                          <Copy aria-hidden="true" />
-                        )}
-                      </button>
+                        {copy}
+                      </p>
                     </div>
-                    <p
-                      className="col-span-2 h-5 text-right text-[10px] leading-tight text-neutral-400"
-                      role="status"
-                    >
-                      {copy}
-                    </p>
-                  </div>
+                  )}
                 </div>
                 <ul className="lobby-matchup" aria-label="Players">
                   {[room!.host, 1 - room!.host].map((index) => {
@@ -482,12 +497,15 @@ export function MultiplayerView({
                     return (
                       <li key={index} className="relative flex min-w-0 items-center gap-2 sm:gap-3">
                         <div className="size-8 shrink-0 sm:size-10">
-                          {seat.session > 0 && (
+                          {seat.session > 0 ? (
                             <Avatar
                               username={seat.name}
                               avatar={seat.avatar}
+                              bot={Boolean(seat.flags & SeatFlagsBot)}
                               className="size-full"
                             />
+                          ) : (
+                            <Avatar username="?" className="size-full" />
                           )}
                         </div>
                         <div className="min-w-0 flex-1">
@@ -504,16 +522,21 @@ export function MultiplayerView({
                                 </span>
                               )}
                             </span>
-                            {seat.session > 0 && index === local && (
-                              <span className="shrink-0 text-[10px] text-neutral-400">(You)</span>
-                            )}
+                            {seat.session > 0 &&
+                              (index === local || Boolean(seat.flags & SeatFlagsBot)) && (
+                                <span className="shrink-0 text-[10px] text-neutral-400">
+                                  {index === local ? "(You)" : "(Bot)"}
+                                </span>
+                              )}
                           </div>
                           <span className="flex min-h-8 items-start gap-1 text-[11px] leading-4 text-neutral-400">
                             {seat.session > 0 && Boolean(seat.flags & SeatFlagsReady) && (
                               <Check className="size-3 shrink-0" aria-hidden="true" />
                             )}
                             {!seat.session
-                              ? "Waiting for player"
+                              ? seat.flags & SeatFlagsReserved
+                                ? "Reconnecting…"
+                                : "Waiting for player"
                               : !(seat.flags & SeatFlagsConnected)
                                 ? "Reconnecting…"
                                 : seat.flags & SeatFlagsReady
@@ -521,6 +544,25 @@ export function MultiplayerView({
                                   : "Not ready"}
                           </span>
                         </div>
+                        {index !== local && host && room?.phase === RoomPhaseLobby && bot && (
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="Remove Bot"
+                            title="Remove Bot"
+                            disabled={!canManageBot}
+                            onClick={() =>
+                              actions?.command(
+                                RoomCommandCodeRemoveBot,
+                                room.mode,
+                                WireBooleanFalse,
+                                "Removing bot",
+                              )
+                            }
+                          >
+                            <X aria-hidden="true" />
+                          </Button>
+                        )}
                       </li>
                     );
                   })}
@@ -560,7 +602,13 @@ export function MultiplayerView({
                   size="multiplayer"
                   className="compact-action lobby-primary"
                   aria-describedby="lobby-readiness-help"
-                  disabled={waitingForOther || !eligible || !focused || (ready && !startReady)}
+                  disabled={
+                    !opponent?.session ||
+                    waitingForOther ||
+                    !eligible ||
+                    !focused ||
+                    ((ready || bot) && !startReady)
+                  }
                   onClick={
                     startReady
                       ? () =>
@@ -573,7 +621,7 @@ export function MultiplayerView({
                       : toggleReady
                   }
                 >
-                  {startReady
+                  {startReady || bot
                     ? "Start round"
                     : ready
                       ? host
@@ -583,20 +631,40 @@ export function MultiplayerView({
                 </Button>
                 <p id="lobby-readiness-help" className="lobby-readiness-help" role="status">
                   {waitingForOther
-                    ? "Waiting for other player to return…"
-                    : !ready
-                      ? "Mark yourself ready for the starting line."
-                      : startReady
-                        ? "Both players are ready. Start the round."
-                        : host
-                          ? "Waiting for the other player to get ready."
-                          : "The host starts the round."}
+                    ? "Waiting for player to return…"
+                    : !opponent?.session
+                      ? "Rival slot empty."
+                      : bot
+                        ? "Your bot is ready. Hit start!"
+                        : !ready
+                          ? "Mark yourself ready for the starting line!"
+                          : startReady
+                            ? "Both players are ready. Start the round!"
+                            : host
+                              ? "Waiting for your rival to get ready."
+                              : "Waiting for your host to start the round."}
                 </p>
               </div>
             )}
             {!race && (
               <div className="lobby-feedback">
-                {ready && !waitingForOther && (
+                {host && room?.phase === RoomPhaseLobby && vacant && (
+                  <Button
+                    variant="text"
+                    disabled={!canManageBot}
+                    onClick={() =>
+                      actions?.command(
+                        RoomCommandCodeSummonBot,
+                        room.mode,
+                        WireBooleanFalse,
+                        "Summoning bot",
+                      )
+                    }
+                  >
+                    Summon Bot
+                  </Button>
+                )}
+                {ready && !bot && !waitingForOther && (
                   <Button variant="text" disabled={!eligible} onClick={toggleReady}>
                     Cancel Ready
                   </Button>
@@ -644,36 +712,39 @@ export function MultiplayerView({
         )}
         {!inRoom && !showJoin && !pending && errorMessage}
         {!race && !showJoin && <ConnectionIndicator room={inRoom ? state : undefined} />}
-      </section>
-      <MultiplayerDialog
-        open={Boolean(resultKey && readyResult === resultKey)}
-        title="Round Over"
-        modal={false}
-        description="The multiplayer round has ended."
-        variant="result"
-        returnFocus={main}
-      >
-        {state?.outcome && (
-          <RoundResult outcome={state.outcome} local={local} identities={state.room?.racers} />
+        {inRoom && (countdown || active) && !finalized && (
+          <div className="shrink-0">
+            <ConnectionIndicator room={state} />
+          </div>
         )}
-        <Button
-          className="compact-action result-return mt-8 self-center"
-          disabled={!eligible || room?.phase !== RoomPhaseEnded}
-          onClick={() =>
-            actions?.command(
-              RoomCommandCodeReturnToLobby,
-              room!.mode,
-              WireBooleanFalse,
-              "Returning to lobby",
-            )
-          }
+        <MultiplayerDialog
+          open={Boolean(resultKey && readyResult === resultKey)}
+          title="Round Over"
+          modal={false}
+          description="The multiplayer round has ended."
+          variant="result"
+          returnFocus={main}
         >
-          Return to Lobby
-        </Button>
-        <div className="mt-5">
-          <ConnectionIndicator room={state} />
-        </div>
-      </MultiplayerDialog>
+          {state?.outcome && (
+            <RoundResult outcome={state.outcome} local={local} identities={state.room?.racers} />
+          )}
+          <Button
+            variant="multiplayer"
+            className="compact-action result-return mt-4"
+            disabled={!eligible || room?.phase !== RoomPhaseEnded}
+            onClick={() =>
+              actions?.command(
+                RoomCommandCodeReturnToLobby,
+                room!.mode,
+                WireBooleanFalse,
+                "Returning to lobby",
+              )
+            }
+          >
+            Return to Lobby
+          </Button>
+        </MultiplayerDialog>
+      </section>
       <MultiplayerDialog
         open={showJoin}
         title={pending ? "Joining" : "Join room"}
@@ -752,7 +823,7 @@ export function MultiplayerView({
                 ? "Leaving forfeits this round to the connected opponent."
                 : "Leaving abandons this round while the opponent is disconnected."}
         </p>
-        {!race && host && Boolean(room?.seats[1 - local].session) && (
+        {!race && host && !bot && Boolean(opponent?.session) && (
           <p className={multiplayerNote}>{room!.seats[1 - local].name} becomes the host.</p>
         )}
       </LeaveConfirmation>

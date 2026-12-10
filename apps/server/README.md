@@ -52,3 +52,26 @@ Stage 4/#29 supplies real HTTPS/WebSocket and HTTP/3 UDP listeners in `transport
 #30 adds product rooms as the executable's default mode. Run `pnpm dev:transport` for the React room UI, `pnpm test:rooms` for its mandatory two-browser scenarios, and `--diagnostic` for the retained Stage 4 fixture. The slice ends at shared round zero; movement is #31. See [room checkpoint](../../docs/preservation/rooms-checkpoint.md) for the owner's completed Stage 4 entry confirmation, evidence and remaining acceptance boundaries.
 
 Persistent username/password accounts, setup, session/security boundaries and authenticated multiplayer are documented in [accounts](accounts/README.md). Product admission fails closed without an account store. The executable opens SQLite through `--database`; Docker mounts the persistent accounts volume. Run `pnpm test:accounts` for the actual login-to-gameplay/logout browser path.
+
+### Bot playtesting
+
+Drag Race and Road Rage use the `bots` section of the shared
+[configuration defaults](../../packages/contracts/configuration/defaults.json).
+To override it, save the contents of `bots` as a standalone JSON object and pass
+`-bot-tuning /path/to/bot-tuning.json` or set `DASHDEVIL_BOT_TUNING` to that path.
+For Docker, mount the containing directory and use the path inside the container.
+The server reads the override on Start Round and captures its settings for that
+round. Edit or atomically replace the file between rounds. If it cannot be read
+or validated, the server logs `bot_tuning_invalid` and keeps the last valid
+settings, using the shared defaults until a valid override is read.
+
+| Setting | Range | Effect |
+| --- | --- | --- |
+| `reactionMs` | 100–1500 ms, whole milliseconds | Delay from observation to a planned action, with up to 15% jitter and execution on the next available simulation tick. |
+| `accuracy` | 0–1 | Probability of noticing each visible obstacle, heart or opponent when planning. |
+| `aggression` | 0–1 | How readily the Road Rage bot takes contact opportunities. |
+| `mistakeProbability` | 0–1 | Probability of substituting a random action for the planned one. |
+
+Use the same tuning across both modes. Play several rounds per mode against
+experienced players before adjusting the defaults, and assess each mode's
+results separately.

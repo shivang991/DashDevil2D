@@ -23,7 +23,6 @@ type DialogContentProps = Pick<
 > & {
   title: string;
   description?: string;
-  outlinedClose?: boolean;
   closeDisabled?: boolean;
   children: React.ReactNode;
 };
@@ -31,7 +30,6 @@ type DialogContentProps = Pick<
 export function DialogContent({
   title,
   description,
-  outlinedClose,
   closeDisabled,
   children,
   ...hooks

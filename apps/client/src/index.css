@@ -621,12 +621,15 @@ select,
 .lobby-feedback:empty {
   display: none;
 }
+.result-panel .result-return {
+  width: 100%;
+}
 .result-panel {
-  border-color: #606060;
-  background: #171717;
+  border-color: #383838;
+  background: #101010;
 }
 .result-panel h2 {
-  font-size: 40px;
+  font-size: 28px;
   letter-spacing: 0;
 }
 .chat-panel {

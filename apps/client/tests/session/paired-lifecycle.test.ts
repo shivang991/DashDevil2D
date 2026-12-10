@@ -198,8 +198,8 @@ test("expired authority clears the unusable room and credential without inventin
       phase: 0,
       host: 0,
       racers: [
-        { name: "Driver 01", avatar: "" },
-        { name: "Driver 02", avatar: "" },
+        { name: "Driver 01", avatar: "", bot: 0 },
+        { name: "Driver 02", avatar: "", bot: 0 },
       ],
       seats: [
         { session: 2, name: "Driver", avatar: "", flags: 1, reservationUs: 0 },
@@ -489,8 +489,8 @@ test("stalled authoritative progress retains the seat credential for paired reco
       phase: 2,
       host: 0,
       racers: [
-        { name: "Driver 01", avatar: "" },
-        { name: "Driver 02", avatar: "" },
+        { name: "Driver 01", avatar: "", bot: 0 },
+        { name: "Driver 02", avatar: "", bot: 0 },
       ],
       seats: [
         { session: 2, name: "Driver", avatar: "", flags: 1, reservationUs: 0 },

@@ -25,6 +25,7 @@ jobs:
       - run: pnpm test:transport
       - run: pnpm test:accounts
       - run: pnpm test:rooms
+      - run: pnpm test:bots
       - run: pnpm test:groups
       - run: pnpm test:finality
       - run: pnpm test:race

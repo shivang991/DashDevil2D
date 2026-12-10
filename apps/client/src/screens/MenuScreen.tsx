@@ -167,15 +167,15 @@ export function MenuScreen({
           <MenuItem
             icon="drag-race-icon"
             title="Drag Race"
-            disabled={!authenticated}
-            subtitle="Private two-player race"
+            disabled={account?.mustChangePassword}
+            subtitle={authenticated ? "Private two-player race" : "Practice against a bot"}
             onClick={() => onMultiplayer(ModeDragRace)}
           />
           <MenuItem
             icon="road-rage-icon"
             title="Road Rage"
-            disabled={!authenticated}
-            subtitle="Multiplayer aggressive run"
+            disabled={account?.mustChangePassword}
+            subtitle={authenticated ? "Multiplayer aggressive run" : "Practice against a bot"}
             onClick={() => onMultiplayer(ModeRoadRage)}
           />
         </div>
@@ -186,7 +186,7 @@ export function MenuScreen({
         )}
         {!authenticated && (
           <button onClick={onLogin} className="text-sm text-blue-400 underline">
-            Login to play multiplayer
+            Sign in
           </button>
         )}
         <ConnectionIndicator />

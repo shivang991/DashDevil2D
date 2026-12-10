@@ -31,12 +31,33 @@ type AdmissionResult struct {
 }
 
 func (s *Server) Admit(request p.AdmissionRequest, selectedMode string, account accounts.Session, accountChatID int64, challenge Invitation) (AdmissionResult, error) {
+	return s.admit(request, selectedMode, account, accountChatID, challenge, false, "")
+}
+
+// Guest credentials are recognizable after the room expires, while an
+// anonymous attempt to reuse a signed-in credential still requires sign-in.
+const guestCredentialBit = 0x80
+
+func (s *Server) AdmitGuest(request p.AdmissionRequest, selectedMode, source string) (AdmissionResult, error) {
+	if request.Operation == p.AdmissionOperationResume &&
+		(len(request.Credential) != 32 || request.Credential[0]&guestCredentialBit == 0) {
+		return admissionFailure(401, p.ProtocolErrorCodeAdmissionRejected, "Sign in to recover this room")
+	}
+	request.Name = "Guest"
+	return s.admit(request, selectedMode, accounts.Session{}, 0, Invitation{}, true, source)
+}
+
+func (s *Server) admit(request p.AdmissionRequest, selectedMode string, account accounts.Session, accountChatID int64, challenge Invitation, guest bool, source string) (AdmissionResult, error) {
 	credential, err := randomBytes()
 	if err != nil {
 		return admissionFailure(503, 2, "Unable to connect")
 	}
+	credential[0] &^= guestCredentialBit
+	if guest {
+		credential[0] |= guestCredentialBit
+	}
 	s.mu.Lock()
-	if !s.config.Diagnostic && !s.config.Now().Before(account.Expires) {
+	if !guest && !s.config.Diagnostic && !s.config.Now().Before(account.Expires) {
 		s.mu.Unlock()
 		return admissionFailure(401, 2, "Session expired. Please log in again")
 	}
@@ -70,6 +91,10 @@ func (s *Server) Admit(request p.AdmissionRequest, selectedMode string, account 
 	var participant *seat
 	switch request.Operation {
 	case p.AdmissionOperationCreate, p.AdmissionOperationJoin:
+		if guest && request.Operation == p.AdmissionOperationJoin {
+			s.mu.Unlock()
+			return admissionFailure(401, p.ProtocolErrorCodeAdmissionRejected, "Sign in to join other players")
+		}
 		if s.draining {
 			s.mu.Unlock()
 			return admissionFailure(503, p.ProtocolErrorCodeMaintenance, maintenanceMessage)
@@ -89,6 +114,17 @@ func (s *Server) Admit(request p.AdmissionRequest, selectedMode string, account 
 				s.mu.Unlock()
 				return admissionFailure(503, p.ProtocolErrorCodeCapacityUnavailable, "Server full. Try again later.")
 			}
+			if guest {
+				if !now.Before(s.guestWindowEnd) {
+					s.guestCreations = make(map[string]int)
+					s.guestWindowEnd = now.Add(time.Minute)
+				}
+				const maxCreationsPerMinute = 12
+				if s.guestCreations[source] >= maxCreationsPerMinute {
+					s.mu.Unlock()
+					return admissionFailure(429, p.ProtocolErrorCodeAdmissionRejected, "Too many guest rooms created. Try again later.")
+				}
+			}
 			n, e := s.config.CodeStart()
 			if e != nil || n >= 10000 {
 				s.mu.Unlock()
@@ -106,12 +142,12 @@ func (s *Server) Admit(request p.AdmissionRequest, selectedMode string, account 
 				s.mu.Unlock()
 				return admissionFailure(503, p.ProtocolErrorCodeCapacityUnavailable, "No rooms available")
 			}
-			if s.nextID == p.CounterMax {
+			if s.nextID >= p.CounterMax-1 {
 				s.mu.Unlock()
 				return admissionFailure(503, p.ProtocolErrorCodeAdmissionRejected, "Identity exhausted")
 			}
 			s.nextID++
-			r = &room{id: s.nextID, code: code, revision: 1, mode: p.ModeDragRace, idle: now.Add(15 * time.Minute)}
+			r = &room{id: s.nextID, code: code, revision: 1, guest: guest, mode: p.ModeDragRace, idle: now.Add(15 * time.Minute)}
 			mode := p.ModeDragRace
 			if selectedMode == strconv.Itoa(int(p.ModeRoadRage)) {
 				mode = p.ModeRoadRage
@@ -137,6 +173,9 @@ func (s *Server) Admit(request p.AdmissionRequest, selectedMode string, account 
 				return admissionFailure(503, p.ProtocolErrorCodeAdmissionRejected, "Invalid configuration")
 			}
 			s.rooms[code] = r
+			if guest {
+				s.guestCreations[source]++
+			}
 		} else {
 			if len(request.Code) != p.RoomCodeLength {
 				s.mu.Unlock()
@@ -149,7 +188,7 @@ func (s *Server) Admit(request p.AdmissionRequest, selectedMode string, account 
 				}
 			}
 			r = s.rooms[request.Code]
-			if r == nil {
+			if r == nil || r.guest {
 				s.mu.Unlock()
 				return admissionFailure(404, p.ProtocolErrorCodeRoomNotFound, "Room not found")
 			}
@@ -180,7 +219,7 @@ func (s *Server) Admit(request p.AdmissionRequest, selectedMode string, account 
 			r.phase = p.RoomPhaseLobby
 		}
 		for _, other := range r.seats {
-			if other != nil {
+			if other != nil && !other.bot {
 				other.ready = false
 			}
 		}
@@ -194,7 +233,7 @@ func (s *Server) Admit(request p.AdmissionRequest, selectedMode string, account 
 			return admissionFailure(403, p.ProtocolErrorCodeAdmissionRejected, "Admission rejected")
 		}
 		participant = s.credentials[token(request.Credential)]
-		if participant == nil || (!s.config.Diagnostic && participant.accountSession != account.ID) || !participant.leaving.IsZero() || (!participant.deadline.IsZero() && !now.Before(participant.deadline)) {
+		if participant == nil || participant.room.guest != guest || (!s.config.Diagnostic && participant.accountSession != account.ID) || !participant.leaving.IsZero() || (!participant.deadline.IsZero() && !now.Before(participant.deadline)) {
 			s.mu.Unlock()
 			return admissionFailure(410, p.ProtocolErrorCodeRoomExpired, "Room expired")
 		}
@@ -221,7 +260,7 @@ func (s *Server) Admit(request p.AdmissionRequest, selectedMode string, account 
 	participant.connected = false
 	participant.ready = false
 	for _, other := range participant.room.seats {
-		if other != nil {
+		if other != nil && !other.bot {
 			other.ready = false
 		}
 	}
@@ -235,6 +274,9 @@ func (s *Server) Admit(request p.AdmissionRequest, selectedMode string, account 
 		r.zero.Cars = r.engine.Snapshot().Cars
 	}
 	code := participant.room.code
+	if participant.room.guest {
+		code = ""
+	}
 	s.mu.Unlock()
 	if old != nil {
 		old.close("replaced")

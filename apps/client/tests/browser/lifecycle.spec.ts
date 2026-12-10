@@ -122,7 +122,7 @@ test("default course: native menu controls, recovered authority, shared results 
       contentType: "image/png",
     });
     await pages[1].getByRole("button", { name: "Return to Lobby", exact: true }).click();
-    await expect(pages[1].getByText("Waiting for other player to return…")).toBeVisible();
+    await expect(pages[1].getByText("Waiting for player to return…")).toBeVisible();
     await expect(pages[0].getByRole("dialog", { name: "Round Over" })).toBeVisible();
     await expect(pages[1].getByRole("heading", { name: "Round Over" })).toHaveCount(0);
     await pages[0].getByRole("button", { name: "Return to Lobby", exact: true }).click();

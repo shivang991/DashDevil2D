@@ -2,10 +2,11 @@ package accounts
 
 import (
 	"fmt"
-	p "github.com/shivang991/DashDevil2D/apps/server/protocol"
 	"path/filepath"
 	"testing"
 	"time"
+
+	p "github.com/shivang991/DashDevil2D/apps/server/protocol"
 )
 
 func TestRaceHistoryPersistsBothSeatsAndFinalResults(t *testing.T) {
@@ -214,5 +215,76 @@ func TestPersonalRaceHistory(t *testing.T) {
 	self, _ := s.RaceHistory(1, 0)
 	if self.Races[0].Result != "win" || self.Races[1].Result != "loss" || self.Races[0].Seat == self.Races[1].Seat {
 		t.Fatal("self-race lost seat identity")
+	}
+}
+
+func TestBotRaceHistorySurvivesRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.sqlite")
+	store, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = store.CreateTemporary("Driver", "password"); err != nil {
+		t.Fatal(err)
+	}
+	if err = store.CreateTemporary("Rivet", "password"); err != nil {
+		t.Fatal(err)
+	}
+	users, err := store.Users()
+	if err != nil || len(users) != 2 {
+		t.Fatalf("accounts: %v %v", users, err)
+	}
+	driver, human := users[0].ID, users[1].ID
+	start := time.Unix(100, 0)
+	if err = store.StartRace("human", "drag-race", start, [2]int64{driver, human}); err != nil {
+		t.Fatal(err)
+	}
+	if err = store.FinishRace("human", RaceFinal{Outcome: p.OutcomeResultTie}); err != nil {
+		t.Fatal(err)
+	}
+	for i, race := range []struct {
+		id, mode string
+		outcome  p.OutcomeResult
+		reason   p.OutcomeReason
+	}{
+		{"win", "drag-race", p.OutcomeResultPlayer1Win, p.OutcomeReasonFinish},
+		{"tie", "road-rage", p.OutcomeResultTie, p.OutcomeReasonDeadline},
+		{"loss", "road-rage", p.OutcomeResultPlayer2Win, p.OutcomeReasonExplicitLeave},
+		{"abandoned", "drag-race", p.OutcomeResultAbandoned, p.OutcomeReasonMaintenance},
+	} {
+		participants := [2]RaceParticipant{{AccountID: driver}, {BotName: "Rivet"}}
+		at := start.Add(time.Duration(i+1) * time.Second)
+		if err = store.StartRaceWithParticipants(race.id, race.mode, at, participants); err != nil {
+			t.Fatal(err)
+		}
+		participants[1].BotName = "Changed"
+		if err = store.StartRaceWithParticipants(race.id, race.mode, at, participants); err != nil {
+			t.Fatal(err)
+		}
+		if err = store.FinishRace(race.id, RaceFinal{Outcome: race.outcome, Reason: race.reason}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	page, err := store.RaceHistory(driver, 0)
+	if err != nil || len(page.Races) != 4 || page.HasNext {
+		t.Fatalf("history: %+v %v", page, err)
+	}
+	for i, result := range []string{"loss", "tie", "win", "tie"} {
+		row := page.Races[i]
+		if row.Result != result || row.Opponent != "Rivet" || row.OpponentBot != (i < 3) {
+			t.Errorf("history row %d: %+v", i, row)
+		}
+	}
+	humanPage, err := store.RaceHistory(human, 0)
+	if err != nil || len(humanPage.Races) != 1 || humanPage.Races[0].ID != "human" {
+		t.Fatalf("human with same name as bot: %+v %v", humanPage, err)
 	}
 }

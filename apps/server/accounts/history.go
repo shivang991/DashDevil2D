@@ -3,8 +3,9 @@ package accounts
 import (
 	"database/sql"
 	"errors"
-	p "github.com/shivang991/DashDevil2D/apps/server/protocol"
 	"time"
+
+	p "github.com/shivang991/DashDevil2D/apps/server/protocol"
 )
 
 const historySchema = `
@@ -17,6 +18,9 @@ const historySchema = `
  account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
  PRIMARY KEY(race_id,seat));
  CREATE INDEX IF NOT EXISTS participant_account ON race_participant(account_id);
+ CREATE TABLE IF NOT EXISTS race_bot(
+ race_id TEXT PRIMARY KEY, seat INTEGER NOT NULL, name TEXT NOT NULL,
+ FOREIGN KEY(race_id,seat) REFERENCES race_participant(race_id,seat));
  CREATE TABLE IF NOT EXISTS drag_race_result(
  race_id TEXT NOT NULL, seat INTEGER NOT NULL, hp INTEGER NOT NULL, score INTEGER NOT NULL, progress REAL NOT NULL,
  PRIMARY KEY(race_id,seat), FOREIGN KEY(race_id,seat) REFERENCES race_participant(race_id,seat));
@@ -24,8 +28,6 @@ const historySchema = `
  race_id TEXT NOT NULL, seat INTEGER NOT NULL, hp INTEGER NOT NULL, score INTEGER NOT NULL, progress REAL NOT NULL,
  PRIMARY KEY(race_id,seat), FOREIGN KEY(race_id,seat) REFERENCES race_participant(race_id,seat));`
 
-// No identifying snapshots or replay data are retained. Seat, not account, is
-// participant identity: two sessions of one account can race each other.
 type RaceCar struct {
 	HP       uint32
 	Score    uint32
@@ -38,9 +40,21 @@ type RaceFinal struct {
 	Cars       [2]RaceCar
 }
 
-// StartRace is the durable start barrier. Retrying the same ID is harmless.
-// Missing/deleted accounts remain anonymous, including deletion racing a retry.
+// RaceParticipant identifies a seat. Human display names come from accounts.
+type RaceParticipant struct {
+	AccountID int64
+	BotName   string
+}
+
 func (s *Store) StartRace(id, mode string, at time.Time, accounts [2]int64) error {
+	return s.StartRaceWithParticipants(id, mode, at, [2]RaceParticipant{
+		{AccountID: accounts[0]}, {AccountID: accounts[1]},
+	})
+}
+
+// StartRaceWithParticipants is the durable start barrier. Retrying the same
+// ID is harmless. Missing and deleted accounts remain anonymous.
+func (s *Store) StartRaceWithParticipants(id, mode string, at time.Time, participants [2]RaceParticipant) error {
 	if id == "" {
 		return errors.New("race ID required")
 	}
@@ -60,9 +74,14 @@ func (s *Store) StartRace(id, mode string, at time.Time, accounts [2]int64) erro
 	if n == 0 {
 		return tx.Commit()
 	}
-	for seat, account := range accounts {
-		if _, err = tx.Exec(`INSERT INTO race_participant(race_id,seat,account_id) VALUES(?,?,(SELECT id FROM accounts WHERE id=?))`, id, seat, account); err != nil {
+	for seat, participant := range participants {
+		if _, err = tx.Exec(`INSERT INTO race_participant(race_id,seat,account_id) VALUES(?,?,(SELECT id FROM accounts WHERE id=?))`, id, seat, participant.AccountID); err != nil {
 			return err
+		}
+		if participant.BotName != "" {
+			if _, err = tx.Exec(`INSERT INTO race_bot(race_id,seat,name) VALUES(?,?,?)`, id, seat, participant.BotName); err != nil {
+				return err
+			}
 		}
 	}
 	return tx.Commit()
@@ -109,12 +128,13 @@ func (s *Store) RecoverRaces(at time.Time) error {
 
 // RaceHistoryEntry represents one participating seat, including self-races.
 type RaceHistoryEntry struct {
-	ID        string    `json:"id"`
-	Seat      int       `json:"seat"`
-	Mode      string    `json:"mode"`
-	StartedAt time.Time `json:"startedAt"`
-	Result    string    `json:"result"`
-	Opponent  string    `json:"opponent"`
+	ID          string    `json:"id"`
+	Seat        int       `json:"seat"`
+	Mode        string    `json:"mode"`
+	StartedAt   time.Time `json:"startedAt"`
+	Result      string    `json:"result"`
+	Opponent    string    `json:"opponent"`
+	OpponentBot bool      `json:"opponentBot,omitempty"`
 }
 type RaceHistoryPage struct {
 	Races   []RaceHistoryEntry `json:"races"`
@@ -123,10 +143,11 @@ type RaceHistoryPage struct {
 
 func (s *Store) RaceHistory(accountID int64, page int) (RaceHistoryPage, error) {
 	result := RaceHistoryPage{Races: []RaceHistoryEntry{}}
-	rows, err := s.db.Query(`SELECT h.id,me.seat,h.mode,h.started_at,h.outcome,COALESCE(a.username,'Anonymous')
+	rows, err := s.db.Query(`SELECT h.id,me.seat,h.mode,h.started_at,h.outcome,COALESCE(bot.name,a.username,'Anonymous'),bot.race_id IS NOT NULL
  FROM race_participant me JOIN race_history h ON h.id=me.race_id
  JOIN race_participant opponent ON opponent.race_id=h.id AND opponent.seat<>me.seat
  LEFT JOIN accounts a ON a.id=opponent.account_id
+ LEFT JOIN race_bot bot ON bot.race_id=opponent.race_id AND bot.seat=opponent.seat
  WHERE me.account_id=? AND h.ended_at IS NOT NULL AND h.outcome IN (0,1,2)
  ORDER BY h.started_at DESC,h.id DESC,me.seat ASC LIMIT 21 OFFSET ?`, accountID, page*20)
 	if err != nil {
@@ -137,7 +158,7 @@ func (s *Store) RaceHistory(accountID int64, page int) (RaceHistoryPage, error) 
 		var entry RaceHistoryEntry
 		var started int64
 		var outcome int
-		if err := rows.Scan(&entry.ID, &entry.Seat, &entry.Mode, &started, &outcome, &entry.Opponent); err != nil {
+		if err := rows.Scan(&entry.ID, &entry.Seat, &entry.Mode, &started, &outcome, &entry.Opponent, &entry.OpponentBot); err != nil {
 			return result, err
 		}
 		entry.StartedAt = time.UnixMicro(started).UTC()

@@ -14,7 +14,8 @@ func (s *Server) prepareRoundLocked(r *room) error {
 	for i, seat := range r.seats {
 		ids[i] = p.Identity{RoomId: r.id, SeatSession: 1, PairGeneration: 1, Seat: p.SeatIndex(i)}
 		if seat != nil {
-			ids[i] = seat.connection.identity
+			ids[i].SeatSession = seat.session
+			ids[i].PairGeneration = seat.generation
 		}
 	}
 	engine, err := simulation.New(r.settings, r.seed, ids, r.roundID)
@@ -23,7 +24,11 @@ func (s *Server) prepareRoundLocked(r *room) error {
 	}
 	for i, seat := range r.seats {
 		if seat != nil {
-			engine.ResetSeat(ids[i], seat.inputGeneration, 0, seat.connection.connectionLimits())
+			limits := r.settings.Context(r.seed).Connection
+			if seat.connection != nil {
+				limits = seat.connection.connectionLimits()
+			}
+			engine.ResetSeat(ids[i], seat.inputGeneration, 0, limits)
 		}
 	}
 	r.engine = engine
@@ -59,7 +64,7 @@ func (s *Server) cancelCountdownLocked(r *room) {
 	r.zero = nil
 	r.revision++
 	for _, seat := range r.seats {
-		if seat != nil {
+		if seat != nil && !seat.bot {
 			seat.ready = false
 			seat.installedRound = 0
 		}
@@ -73,7 +78,7 @@ func (s *Server) advanceCountdownsLocked() []*room {
 		}
 		valid := true
 		for _, seat := range r.seats {
-			if seat == nil || !seat.connected || seat.installedRound != r.roundID {
+			if seat == nil || !seat.connected || (!seat.bot && seat.installedRound != r.roundID) {
 				valid = false
 			}
 		}
@@ -209,6 +214,9 @@ func (s *Server) removeSeatLocked(r *room, index p.SeatIndex) {
 	}
 	delete(s.credentials, token(participant.credential))
 	r.seats[index] = nil
+	if !participant.bot && r.seats[1-index] != nil && r.seats[1-index].bot {
+		r.seats[1-index] = nil
+	}
 	r.invitationEpoch++
 	s.cleanupAvatarsLocked()
 	s.cancelCountdownLocked(r)
@@ -218,7 +226,7 @@ func (s *Server) removeSeatLocked(r *room, index p.SeatIndex) {
 		s.cleanupAvatarsLocked()
 	}
 	for _, other := range r.seats {
-		if other != nil {
+		if other != nil && !other.bot {
 			other.ready = false
 		}
 	}

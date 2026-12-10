@@ -45,13 +45,17 @@ function App() {
   const [account, setAccount] = useState<Account>();
   const channel = useRef<BroadcastChannel | undefined>(undefined);
   const authEpoch = useRef(0);
+  const signedIn = useRef(false);
   useEffect(() => {
     let disposed = false;
     const refresh = async () => {
       const epoch = ++authEpoch.current;
       try {
         const next = await accountAPI.current();
-        if (!disposed && epoch === authEpoch.current) setAccount(next);
+        if (!disposed && epoch === authEpoch.current) {
+          signedIn.current = true;
+          setAccount(next);
+        }
       } catch (error) {
         if (
           !disposed &&
@@ -59,8 +63,13 @@ function App() {
           error instanceof AccountError &&
           error.status === 401
         ) {
+          if (signedIn.current) {
+            signedIn.current = false;
+            clearReconnectState();
+            if (window.location.pathname.startsWith("/multiplayer/"))
+              void navigate("/", { replace: true });
+          }
           setAccount(undefined);
-          clearReconnectState();
         }
       } finally {
         if (!disposed && epoch === authEpoch.current) setAuthLoaded(true);
@@ -82,10 +91,11 @@ function App() {
       window.removeEventListener("dashdevil-session-expired", onRefresh);
       channel.current?.close();
     };
-  }, []);
+  }, [navigate]);
   async function logout() {
     await accountAPI.logout();
     authEpoch.current++;
+    signedIn.current = false;
     clearReconnectState();
     setAccount(undefined);
     void navigate("/", { flushSync: true });
@@ -102,11 +112,6 @@ function App() {
       document.removeEventListener("visibilitychange", gameAudio.syncVisibility);
     };
   }, []);
-
-  useEffect(() => {
-    if (authLoaded && !account && screen === "multiplayer")
-      void navigate("/", { replace: true, flushSync: true });
-  }, [authLoaded, account, screen, navigate]);
 
   if (
     ![
@@ -130,8 +135,7 @@ function App() {
   return (
     <ChatShell key={account?.id ?? "guest"} account={account}>
       {screen === "multiplayer" && !authLoaded ? null : account?.mustChangePassword ||
-        screen === "login" ||
-        (screen === "multiplayer" && !account) ? (
+        screen === "login" ? (
         <LoginScreen
           key={account?.mustChangePassword ? account.id : "login"}
           account={account}
@@ -139,6 +143,7 @@ function App() {
           onLogout={logout}
           onAuthenticated={(next) => {
             authEpoch.current++;
+            signedIn.current = true;
             clearReconnectState();
             setAccount(next);
             void navigate("/", { flushSync: true });
@@ -166,7 +171,7 @@ function App() {
             channel.current?.postMessage("changed");
           }}
           onMultiplayer={(mode) => {
-            if (!account || account.mustChangePassword) return;
+            if (account?.mustChangePassword) return;
             selectMode(mode);
           }}
           onStartGame={() => {
@@ -178,6 +183,7 @@ function App() {
         />
       ) : screen === "multiplayer" ? (
         <MultiplayerScreen
+          guest={!account}
           playerName={account?.username ?? "Guest"}
           playerAvatar={account?.avatar}
           mode={mode}
