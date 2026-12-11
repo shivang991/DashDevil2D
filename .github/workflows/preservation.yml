@@ -31,6 +31,12 @@ jobs:
           pnpm test:rooms --split
           pnpm test:accounts --split
           node apps/client/scripts/transport.mjs --test --chat --split
+      - name: Static frontends on unrelated sites
+        run: |
+          pnpm test:rooms --cross-site
+          pnpm test:accounts --cross-site
+          node apps/client/scripts/transport.mjs --test --admin --cross-site
+      - run: pnpm test:accounts --same-origin
       - run: pnpm test:bots
       - run: pnpm test:groups
       - run: pnpm test:finality

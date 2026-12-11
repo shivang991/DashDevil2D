@@ -22,7 +22,7 @@ export async function connectionOptions(signal?: AbortSignal): Promise<Connectio
   }
   if (!import.meta.env.DEV) return { server: location.origin };
   const response = await fetch("/__transport-config", { signal });
-  if (!response.ok) throw new Error("Login unavailable. Try again shortly");
+  if (!response.ok) throw new Error("Sign-in unavailable. Try again shortly");
   return response.json() as Promise<ConnectionOptions>;
 }
 export class AccountError extends Error {
@@ -32,23 +32,246 @@ export class AccountError extends Error {
     this.status = status;
   }
 }
-async function request<T>(path: string, body?: object): Promise<T> {
+
+interface Grant {
+  session: Account;
+  accessToken: string;
+  refreshToken: string;
+  accessExpiresAt: string;
+}
+interface SignInTransaction {
+  callback: string;
+  state: string;
+  verifier: string;
+  challenge: string;
+  returnTo: string;
+  intent: "restore" | "login" | "password" | "temporary-password";
+}
+interface SignInResult {
+  account?: Account;
+  returnTo?: string;
+  error?: string;
+  passwordChanged?: boolean;
+  redirecting?: boolean;
+}
+
+const transactionKey = "dashdevil-sign-in";
+const refreshMarginMs = 5_000;
+const sessionExpired = "dashdevil-session-expired";
+let grant: Grant | undefined;
+let renewal: Promise<void> | undefined;
+let bootstrap: Promise<SignInResult> | undefined;
+
+function callbackURL() {
+  const callback = new URL(import.meta.env.VITE_AUTH_CALLBACK_URL ?? "/", location.origin);
+  if (
+    callback.origin !== location.origin ||
+    callback.hash ||
+    callback.username ||
+    callback.password
+  )
+    throw new Error("The sign-in callback must be on this site");
+  return callback;
+}
+function base64url(bytes: Uint8Array) {
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
+}
+async function createTransaction(intent: SignInTransaction["intent"]): Promise<SignInTransaction> {
+  const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+  const challenge = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+  return {
+    callback: callbackURL().href,
+    state: base64url(crypto.getRandomValues(new Uint8Array(32))),
+    verifier,
+    challenge: base64url(new Uint8Array(challenge)),
+    returnTo:
+      location.pathname === "/login" ? "/" : location.pathname + location.search + location.hash,
+    intent,
+  };
+}
+async function startSignIn(intent: "restore" | "login") {
+  const { server } = await connectionOptions(AbortSignal.timeout(5000));
+  const transaction = await createTransaction(intent);
+  sessionStorage.setItem(transactionKey, JSON.stringify(transaction));
+  const url = new URL("/api/auth/authorize", server);
+  url.search = new URLSearchParams({
+    callback: transaction.callback,
+    state: transaction.state,
+    challenge: transaction.challenge,
+    prompt: intent === "restore" ? "none" : "login",
+  }).toString();
+  location.replace(url.href);
+}
+
+async function finishSignIn(): Promise<SignInResult> {
+  // A frontend without local transport tooling can still run the solo game.
+  if (!window.isSecureContext) return {};
+  const url = new URL(location.href);
+  const callback = callbackURL();
+  const code = url.searchParams.get("code");
+  const error = url.searchParams.get("error");
+  if (url.pathname !== callback.pathname || (!code && !error)) {
+    return startSignIn("restore").then(
+      () => ({ redirecting: true }),
+      () => ({}),
+    );
+  }
+  const state = url.searchParams.get("state");
+  // Strip redirect parameters before the exchange and before rendering the app.
+  history.replaceState(history.state, "", callback.href);
+  const stored = sessionStorage.getItem(transactionKey);
+  sessionStorage.removeItem(transactionKey);
+  const transaction: SignInTransaction | undefined = stored ? JSON.parse(stored) : undefined;
+  if (!transaction || transaction.state !== state || transaction.callback !== callback.href)
+    return { returnTo: "/", error: "Sign-in could not be verified. Try again." };
+  const returnURL = new URL(transaction.returnTo, location.origin);
+  const returnTo =
+    returnURL.origin === location.origin
+      ? returnURL.pathname + returnURL.search + returnURL.hash
+      : "/";
+  if (!code)
+    return {
+      returnTo,
+      error:
+        error === "login_required" || error === "access_denied"
+          ? undefined
+          : "Sign-in failed. Try again.",
+    };
+  try {
+    grant = await request<Grant>(
+      "/api/auth/exchange",
+      {
+        code,
+        callback: transaction.callback,
+        verifier: transaction.verifier,
+      },
+      false,
+    );
+    return { account: grant.session, returnTo, passwordChanged: transaction.intent === "password" };
+  } catch {
+    return { returnTo, error: "Sign-in failed. Try again." };
+  }
+}
+
+export function restoreSignIn() {
+  bootstrap ??= finishSignIn();
+  return bootstrap;
+}
+
+export function forgetSignIn() {
+  grant = undefined;
+}
+function expireSignIn(previous: Grant) {
+  if (grant !== previous) return;
+  forgetSignIn();
+  window.dispatchEvent(new Event(sessionExpired));
+}
+
+async function accessToken(force = false): Promise<string | undefined> {
+  if (!grant) return;
+  const previous = grant;
+  if (!force && Date.parse(previous.accessExpiresAt) - Date.now() > refreshMarginMs)
+    return previous.accessToken;
+  renewal ??= request<Grant>("/api/auth/refresh", { refreshToken: previous.refreshToken }, false)
+    .then((next) => {
+      if (grant === previous) grant = next;
+    })
+    .catch((error: unknown) => {
+      if (error instanceof AccountError && error.status === 401) expireSignIn(previous);
+      else if (Date.parse(previous.accessExpiresAt) <= Date.now()) throw error;
+    })
+    .finally(() => {
+      renewal = undefined;
+    });
+  await renewal;
+  return grant?.accessToken;
+}
+
+export function maintainSignIn() {
+  return accessToken();
+}
+
+export async function apiFetch(
+  server: string,
+  path: string,
+  init: RequestInit = {},
+  authenticated = true,
+) {
+  const token = authenticated ? await accessToken() : undefined;
+  const previous = grant;
+  const headers = new Headers(init.headers);
+  const send = (bearer: string | undefined) => {
+    if (bearer) headers.set("Authorization", `Bearer ${bearer}`);
+    return fetch(`${server}${path}`, { ...init, headers, credentials: "omit", cache: "no-store" });
+  };
+  const response = await send(token);
+  if (!token || response.status !== 401 || previous?.accessToken !== token) return response;
+
+  // An in-flight request can reach the server just after its access token expires.
+  const replacement =
+    grant !== previous
+      ? grant?.accessToken
+      : Date.parse(previous.accessExpiresAt) - Date.now() <= refreshMarginMs
+        ? await accessToken(true)
+        : undefined;
+  if (replacement && replacement !== token) {
+    const renewed = grant;
+    const retry = await send(replacement);
+    if (retry.status === 401 && renewed) expireSignIn(renewed);
+    return retry;
+  }
+  expireSignIn(previous);
+  return response;
+}
+async function request<T>(path: string, body?: object, authenticated = true): Promise<T> {
   const { server } = await connectionOptions();
-  const response = await fetch(`${server}/api/account${path}`, {
-    method: body ? "POST" : "GET",
-    credentials: "include",
-    cache: "no-store",
-    headers: body ? { "Content-Type": "application/json" } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(10000),
-  });
+  const response = await apiFetch(
+    server,
+    path,
+    {
+      method: body ? "POST" : "GET",
+      headers: body ? { "Content-Type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(10000),
+    },
+    authenticated,
+  );
   if (!response.headers.get("content-type")?.includes("application/json"))
-    throw new Error("Login unavailable. Try again shortly");
+    throw new Error("Account service unavailable. Try again shortly");
   const result = await response.json();
   if (!response.ok)
     throw new AccountError(result.error ?? "Request failed. Try again", response.status);
   return result as T;
 }
+async function changePassword(password: string, currentPassword?: string) {
+  const transaction = await createTransaction(
+    currentPassword === undefined ? "temporary-password" : "password",
+  );
+  // Persist the verifier before changing the password, so storage failure cannot strand a session.
+  sessionStorage.setItem(transactionKey, JSON.stringify(transaction));
+  try {
+    const { server } = await connectionOptions();
+    const { callback, state, challenge } = transaction;
+    const { continueUrl } = await request<{ continueUrl: string }>("/api/account/password", {
+      password,
+      currentPassword,
+      callback,
+      state,
+      challenge,
+    });
+    const destination = new URL(continueUrl, server);
+    if (destination.origin !== new URL(server).origin)
+      throw new Error("Invalid sign-in continuation");
+    location.replace(destination.href);
+  } catch (error) {
+    sessionStorage.removeItem(transactionKey);
+    throw error;
+  }
+}
+
 export interface RaceHistoryEntry {
   id: string;
   seat: number;
@@ -63,14 +286,15 @@ export interface RaceHistoryPage {
   hasNext: boolean;
 }
 export const accountAPI = {
-  history: (page: number) => request<RaceHistoryPage>(`/history?page=${page}`),
-  current: () => request<Account>(""),
-  login: (username: string, password: string) => request<Account>("/login", { username, password }),
-  changeTemporaryPassword: (password: string) => request<Account>("/password", { password }),
-  updateProfile: (avatar?: string) => request<Account>("/profile", { avatar }),
+  history: (page: number) => request<RaceHistoryPage>(`/api/account/history?page=${page}`),
+  current: () => request<Account>("/api/account"),
+  login: () => startSignIn("login"),
+  activity: () => (grant ? request<{ ok: boolean }>("/api/auth/activity", {}) : Promise.resolve()),
+  changeTemporaryPassword: (password: string) => changePassword(password),
+  updateProfile: (avatar?: string) => request<Account>("/api/account/profile", { avatar }),
   changePassword: (currentPassword: string, password: string) =>
-    request<Account>("/password", { currentPassword, password }),
-  logout: () => request<{ ok: boolean }>("/logout", {}),
+    changePassword(password, currentPassword),
+  logout: () => request<{ ok: boolean }>("/api/account/logout", {}),
 };
 export function clearReconnectState() {
   try {
@@ -86,14 +310,16 @@ export interface ManagedUser extends Omit<Account, "expires"> {
   lastSeenAt: string | null;
 }
 export const adminAPI = {
-  users: () => request<{ users: ManagedUser[] }>("/admin/users"),
+  users: () => request<{ users: ManagedUser[] }>("/api/account/admin/users"),
   create: (username: string, password: string) =>
-    request<{ user: Omit<Account, "expires"> }>("/admin/users", {
+    request<{ user: Omit<Account, "expires"> }>("/api/account/admin/users", {
       username,
       password,
     }),
   update: (id: number, username: string, avatar?: string) =>
-    request<Account>(`/admin/users/${id}/profile`, { username, avatar }),
-  reset: (id: number) => request<{ temporaryPassword: string }>(`/admin/users/${id}/reset`, {}),
-  delete: (id: number) => request<{ ok: boolean }>(`/admin/users/${id}/delete`, { confirm: true }),
+    request<Account>(`/api/account/admin/users/${id}/profile`, { username, avatar }),
+  reset: (id: number) =>
+    request<{ temporaryPassword: string }>(`/api/account/admin/users/${id}/reset`, {}),
+  delete: (id: number) =>
+    request<{ ok: boolean }>(`/api/account/admin/users/${id}/delete`, { confirm: true }),
 };

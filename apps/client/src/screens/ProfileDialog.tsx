@@ -13,12 +13,14 @@ export function ProfileDialog({
   onOpenChange,
   onCloseAutoFocus,
   onSaved,
+  passwordChanged,
 }: {
   account: Account;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   onCloseAutoFocus?: (event: Event) => void;
   onSaved?: (account: Account) => void;
+  passwordChanged?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [saved, setSaved] = useState(account);
@@ -27,7 +29,9 @@ export function ProfileDialog({
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(
+    passwordChanged ? "Password changed. Other devices logged out." : "",
+  );
   const [busy, setBusy] = useState(false);
   const [{ value: avatar, reading }, setAvatarDraft] = useState<AvatarDraft>({ reading: false });
   const [avatarReset, setAvatarReset] = useState(0);
@@ -93,10 +97,7 @@ export function ProfileDialog({
                 return;
               }
               void run(async () => {
-                const next = await accountAPI.changePassword(currentPassword, password);
-                reset(next);
-                onSaved?.(next);
-                setNotice("Password changed. Other devices logged out.");
+                await accountAPI.changePassword(currentPassword, password);
               });
             }}
           >

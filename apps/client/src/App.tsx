@@ -5,7 +5,15 @@ import { MultiplayerScreen } from "@/screens/MultiplayerScreen";
 import { AdminScreen } from "@/screens/AdminScreen";
 import { MenuScreen } from "@/screens/MenuScreen";
 import { LoginScreen } from "@/screens/LoginScreen";
-import { accountAPI, AccountError, clearReconnectState, type Account } from "@/transport/account";
+import {
+  accountAPI,
+  AccountError,
+  clearReconnectState,
+  forgetSignIn,
+  maintainSignIn,
+  restoreSignIn,
+  type Account,
+} from "@/transport/account";
 import { Navigate, useBlocker, useLocation, useNavigate } from "react-router";
 import { GameWorld } from "@/components/GameWorld";
 import { NavigationConfirmation } from "@/screens/NavigationConfirmation";
@@ -14,12 +22,18 @@ import { multiplayerPath } from "@/lib/uiUtils";
 import type { MultiplayerMode } from "@/game/multiplayer/PairedConnection";
 
 function SoloRoute(props: { countdown: 5 | 3; onBack: () => void }) {
+  const nextActivity = useRef(0);
+  function recordPlay() {
+    if (document.hidden || Date.now() < nextActivity.current) return;
+    nextActivity.current = Date.now() + 30_000;
+    void accountAPI.activity().catch(() => {});
+  }
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) => currentLocation.pathname !== nextLocation.pathname,
   );
   return (
     <>
-      <GameWorld {...props} />
+      <GameWorld {...props} onPlay={recordPlay} />
       <NavigationConfirmation blocker={blocker} />
     </>
   );
@@ -34,71 +48,122 @@ function App() {
       ? "menu"
       : pathname === "/long-drive"
         ? "game"
-        : pathname === "/login"
-          ? "login"
-          : pathname === "/admin"
-            ? "admin"
-            : "multiplayer";
+        : pathname === "/admin"
+          ? "admin"
+          : "multiplayer";
   const mode = pathname === "/multiplayer/road-rage" ? ModeRoadRage : ModeDragRace;
   const [countdown, setCountdown] = useState<5 | 3>(5);
   const [authLoaded, setAuthLoaded] = useState(false);
   const [account, setAccount] = useState<Account>();
+  const [loginError, setLoginError] = useState("");
+  const [signingIn, setSigningIn] = useState(false);
+  const [passwordChanged, setPasswordChanged] = useState(false);
   const channel = useRef<BroadcastChannel | undefined>(undefined);
   const authEpoch = useRef(0);
   const signedIn = useRef(false);
   useEffect(() => {
     let disposed = false;
+    const expire = () => {
+      if (!signedIn.current) return;
+      authEpoch.current++;
+      signedIn.current = false;
+      forgetSignIn();
+      clearReconnectState();
+      setAccount(undefined);
+      setPasswordChanged(false);
+      if (window.location.pathname.startsWith("/multiplayer/"))
+        void navigate("/", { replace: true });
+    };
     const refresh = async () => {
-      const epoch = ++authEpoch.current;
+      if (!signedIn.current) return;
+      const epoch = authEpoch.current;
       try {
         const next = await accountAPI.current();
-        if (!disposed && epoch === authEpoch.current) {
-          signedIn.current = true;
-          setAccount(next);
-        }
+        if (!disposed && epoch === authEpoch.current) setAccount(next);
       } catch (error) {
         if (
           !disposed &&
           epoch === authEpoch.current &&
           error instanceof AccountError &&
           error.status === 401
-        ) {
-          if (signedIn.current) {
-            signedIn.current = false;
-            clearReconnectState();
-            if (window.location.pathname.startsWith("/multiplayer/"))
-              void navigate("/", { replace: true });
-          }
-          setAccount(undefined);
-        }
-      } finally {
-        if (!disposed && epoch === authEpoch.current) setAuthLoaded(true);
+        )
+          expire();
       }
     };
-    void refresh();
-    const onRefresh = () => void refresh();
-    window.addEventListener("focus", onRefresh);
-    window.addEventListener("dashdevil-session-expired", onRefresh);
-    const interval = setInterval(onRefresh, 60000);
+    const activeVisit = () => {
+      if (document.visibilityState !== "visible" || !signedIn.current) return;
+      void accountAPI.activity().catch(() => {});
+      void refresh();
+    };
+    const revisit = (event: PageTransitionEvent) => {
+      if (event.persisted) activeVisit();
+    };
+    void restoreSignIn()
+      .then((result) => {
+        if (disposed || result.redirecting) return;
+        if (result.returnTo) void navigate(result.returnTo, { replace: true });
+        if (result.account) {
+          signedIn.current = true;
+          setAccount(result.account);
+        }
+        if (result.passwordChanged) setPasswordChanged(true);
+        if (result.error) setLoginError(result.error);
+        setAuthLoaded(true);
+      })
+      .catch(() => {
+        if (!disposed) setAuthLoaded(true);
+      });
+    window.addEventListener("focus", activeVisit);
+    window.addEventListener("pageshow", revisit);
+    window.addEventListener("dashdevil-session-expired", expire);
+    document.addEventListener("visibilitychange", activeVisit);
+    // Refreshing maintains access during play. It never records browser activity.
+    const renewal = setInterval(() => void maintainSignIn().catch(() => {}), 5000);
+    const interval = setInterval(() => void refresh(), 60_000);
     if (typeof BroadcastChannel === "function") {
       channel.current = new BroadcastChannel("dashdevil-account");
-      channel.current.onmessage = onRefresh;
+      channel.current.onmessage = ({ data }) => {
+        if (data === "logout") expire();
+        else void refresh();
+      };
     }
     return () => {
       disposed = true;
       clearInterval(interval);
-      window.removeEventListener("focus", onRefresh);
-      window.removeEventListener("dashdevil-session-expired", onRefresh);
+      clearInterval(renewal);
+      window.removeEventListener("focus", activeVisit);
+      window.removeEventListener("pageshow", revisit);
+      window.removeEventListener("dashdevil-session-expired", expire);
+      document.removeEventListener("visibilitychange", activeVisit);
       channel.current?.close();
     };
   }, [navigate]);
+  async function login() {
+    setLoginError("");
+    setSigningIn(true);
+    try {
+      await accountAPI.login();
+    } catch (error) {
+      setSigningIn(false);
+      setLoginError(
+        error instanceof Error ? error.message : "Sign-in unavailable. Try again shortly",
+      );
+    }
+  }
   async function logout() {
     await accountAPI.logout();
     authEpoch.current++;
     signedIn.current = false;
+    forgetSignIn();
     clearReconnectState();
     setAccount(undefined);
+    setPasswordChanged(false);
     void navigate("/", { flushSync: true });
+    channel.current?.postMessage("logout");
+  }
+  function accountSaved(next: Account) {
+    authEpoch.current++;
+    setAccount(next);
     channel.current?.postMessage("changed");
   }
 
@@ -113,15 +178,12 @@ function App() {
     };
   }, []);
 
+  if (!authLoaded) return null;
+
   if (
-    ![
-      "/",
-      "/login",
-      "/admin",
-      "/long-drive",
-      "/multiplayer/drag-race",
-      "/multiplayer/road-rage",
-    ].includes(pathname)
+    !["/", "/admin", "/long-drive", "/multiplayer/drag-race", "/multiplayer/road-rage"].includes(
+      pathname,
+    )
   )
     return <Navigate to="/" replace />;
 
@@ -134,42 +196,21 @@ function App() {
 
   return (
     <ChatShell key={account?.id ?? "guest"} account={account}>
-      {screen === "multiplayer" && !authLoaded ? null : account?.mustChangePassword ||
-        screen === "login" ? (
-        <LoginScreen
-          key={account?.mustChangePassword ? account.id : "login"}
-          account={account}
-          onBack={() => void navigate("/", { flushSync: true })}
-          onLogout={logout}
-          onAuthenticated={(next) => {
-            authEpoch.current++;
-            signedIn.current = true;
-            clearReconnectState();
-            setAccount(next);
-            void navigate("/", { flushSync: true });
-            channel.current?.postMessage("changed");
-          }}
-        />
+      {account?.mustChangePassword ? (
+        <LoginScreen key={account.id} account={account} onLogout={logout} />
       ) : screen === "admin" && account?.admin ? (
-        <AdminScreen
-          onBack={() => void navigate("/", { flushSync: true })}
-          onAccountSaved={(next) => {
-            authEpoch.current++;
-            setAccount(next);
-            channel.current?.postMessage("changed");
-          }}
-        />
+        <AdminScreen onBack={back} onAccountSaved={accountSaved} />
       ) : screen === "menu" || screen === "admin" ? (
         <MenuScreen
           account={account}
-          onLogin={() => void navigate("/login", { flushSync: true })}
+          onLogin={() => void login()}
+          signingIn={signingIn}
+          loginError={loginError}
+          passwordChanged={passwordChanged}
+          onPasswordChangeSeen={() => setPasswordChanged(false)}
           onAdmin={() => void navigate("/admin", { flushSync: true })}
           onLogout={logout}
-          onAccountSaved={(next) => {
-            authEpoch.current++;
-            setAccount(next);
-            channel.current?.postMessage("changed");
-          }}
+          onAccountSaved={accountSaved}
           onMultiplayer={(mode) => {
             if (account?.mustChangePassword) return;
             selectMode(mode);

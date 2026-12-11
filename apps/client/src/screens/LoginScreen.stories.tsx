@@ -7,39 +7,14 @@ import { LoginScreen } from "./LoginScreen";
 const meta = {
   title: "Screens/Login",
   component: LoginScreen,
-  args: { onAuthenticated: fn(), onBack: fn(), onLogout: fn(async () => {}) },
+  args: { account: { ...account, mustChangePassword: true }, onLogout: fn(async () => {}) },
   beforeEach() {
-    mocked(accountAPI.login).mockResolvedValue(account);
-    mocked(accountAPI.changeTemporaryPassword).mockResolvedValue(account);
+    mocked(accountAPI.changeTemporaryPassword).mockResolvedValue(undefined);
   },
 } satisfies Meta<typeof LoginScreen>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Default: Story = {};
-export const Login: Story = {
-  play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement);
-    await userEvent.type(canvas.getByLabelText("Username"), "Driver_01");
-    await userEvent.type(canvas.getByLabelText("Password"), "storybook-password");
-    await userEvent.keyboard("{Enter}");
-    await expect(args.onAuthenticated).toHaveBeenCalledWith(account);
-  },
-};
-export const InvalidCredentials: Story = {
-  beforeEach() {
-    mocked(accountAPI.login).mockRejectedValue(new Error("Invalid username or password"));
-  },
-  play: async (context) => {
-    const canvas = within(context.canvasElement);
-    await userEvent.type(canvas.getByLabelText("Username"), "Driver_01");
-    await userEvent.type(canvas.getByLabelText("Password"), "wrong-password");
-    await userEvent.click(canvas.getByRole("button", { name: "Login" }));
-    await expect(canvas.getByRole("alert")).toHaveTextContent("Invalid username or password");
-  },
-};
-export const TemporaryPassword: Story = {
-  args: { account: { ...account, mustChangePassword: true } },
-};
+export const TemporaryPassword: Story = {};
 export const PasswordMismatch: Story = {
   ...TemporaryPassword,
   play: async ({ canvasElement }) => {
@@ -54,11 +29,11 @@ export const PasswordMismatch: Story = {
 };
 export const ChangeTemporaryPassword: Story = {
   ...TemporaryPassword,
-  play: async ({ canvasElement, args }) => {
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.type(canvas.getByLabelText("New password"), "new-password");
     await userEvent.type(canvas.getByLabelText("Confirm new password"), "new-password");
     await userEvent.click(canvas.getByRole("button", { name: "Save password" }));
-    await expect(args.onAuthenticated).toHaveBeenCalledWith(account);
+    await expect(accountAPI.changeTemporaryPassword).toHaveBeenCalledWith("new-password");
   },
 };

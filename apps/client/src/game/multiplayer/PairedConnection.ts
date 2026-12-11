@@ -49,6 +49,7 @@ import {
   WireBooleanTrue,
 } from "@dashdevil/contracts/protocol";
 
+import { apiFetch } from "../../transport/account";
 import { localName } from "../../transport/localName";
 import {
   AuthoritativeRoundState,
@@ -315,11 +316,11 @@ export class PairedConnection {
     this.state.status = "Connecting";
     this.publish();
     try {
-      const response = await fetch(
-        `${this.options.server}/admission${operation === AdmissionOperationCreate && !this.options.diagnostic ? `?mode=${mode}` : operation === AdmissionOperationJoin && challenge ? `?challenge=${challenge}` : ""}`,
+      const response = await apiFetch(
+        this.options.server,
+        `/admission${operation === AdmissionOperationCreate && !this.options.diagnostic ? `?mode=${mode}` : operation === AdmissionOperationJoin && challenge ? `?challenge=${challenge}` : ""}`,
         {
           method: "POST",
-          credentials: "include",
           headers: { "Content-Type": "application/octet-stream" },
           signal: AbortSignal.timeout(5000),
           body: encodeMessage("AdmissionRequest", {
@@ -332,6 +333,7 @@ export class PairedConnection {
               operation === AdmissionOperationResume ? this.credential() : new Uint8Array(),
           }) as Uint8Array<ArrayBuffer>,
         },
+        !this.options.diagnostic,
       );
       const bytes = new Uint8Array(await response.arrayBuffer());
       const message = decodeMessage(bytes);

@@ -7,17 +7,11 @@ import { accountAPI, type Account } from "@/transport/account";
 
 export function LoginScreen({
   account,
-  onAuthenticated,
-  onBack,
   onLogout,
 }: {
-  account?: Account;
-  onAuthenticated: (account: Account) => void;
-  onBack: () => void;
+  account: Account;
   onLogout: () => Promise<void>;
 }) {
-  const temporary = Boolean(account?.mustChangePassword);
-  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState("");
@@ -26,28 +20,19 @@ export function LoginScreen({
     event.preventDefault();
     if (busy) return;
     setError("");
-    if (!temporary && !/^[A-Za-z0-9_]{3,24}$/.test(username)) {
-      setError("Username must contain 3–24 letters, digits, or underscores");
-      return;
-    }
     if ([...password].length < 6 || [...password].length > 1024) {
       setError("Password must contain 6–1024 characters");
       return;
     }
-    if (temporary && password !== confirmation) {
+    if (password !== confirmation) {
       setError("Passwords do not match");
       return;
     }
     setBusy(true);
     try {
-      const next = temporary
-        ? await accountAPI.changeTemporaryPassword(password)
-        : await accountAPI.login(username, password);
-      setPassword("");
-      setConfirmation("");
-      onAuthenticated(next);
+      await accountAPI.changeTemporaryPassword(password);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Unable to log in");
+      setError(failure instanceof Error ? failure.message : "Unable to change password");
     } finally {
       setBusy(false);
     }
@@ -62,38 +47,20 @@ export function LoginScreen({
             className="h-auto w-64 max-w-full [image-rendering:pixelated]"
           />
         </div>
-        <h1 className="text-xl">{temporary ? "Change temporary password" : "Login"}</h1>
-        {temporary && (
-          <p className="text-sm text-neutral-400">
-            {account?.username}, choose a new password before continuing.
-          </p>
-        )}
+        <h1 className="text-xl">Change temporary password</h1>
+        <p className="text-sm text-neutral-400">
+          {account.username}, choose a new password before continuing.
+        </p>
         <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
-          {!temporary && (
-            <FormField label="Username">
-              <Input
-                autoFocus
-                autoComplete="username"
-                autoCapitalize="none"
-                spellCheck={false}
-                required
-                minLength={3}
-                maxLength={24}
-                pattern="[A-Za-z0-9_]{3,24}"
-                value={username}
-                onChange={(event) => setUsername(event.target.value)}
-              />
-            </FormField>
-          )}
           <FormField
-            label={temporary ? "New password" : "Password"}
+            label="New password"
             hintId="password-rules"
             hint="At least 6 characters. Spaces and pasting allowed."
           >
             <Input
-              autoFocus={temporary}
+              autoFocus
               type="password"
-              autoComplete={temporary ? "new-password" : "current-password"}
+              autoComplete="new-password"
               required
               minLength={6}
               maxLength={2048}
@@ -102,23 +69,21 @@ export function LoginScreen({
               aria-describedby="password-rules"
             />
           </FormField>
-          {temporary && (
-            <FormField label="Confirm new password">
-              <Input
-                type="password"
-                autoComplete="new-password"
-                required
-                aria-invalid={
-                  (error === "Passwords do not match" && password !== confirmation) || undefined
-                }
-                value={confirmation}
-                onChange={(event) => setConfirmation(event.target.value)}
-              />
-            </FormField>
-          )}
+          <FormField label="Confirm new password">
+            <Input
+              type="password"
+              autoComplete="new-password"
+              required
+              aria-invalid={
+                (error === "Passwords do not match" && password !== confirmation) || undefined
+              }
+              value={confirmation}
+              onChange={(event) => setConfirmation(event.target.value)}
+            />
+          </FormField>
           {error && <InlineFeedback tone="error">{error}</InlineFeedback>}
           <Button disabled={busy} type="submit" variant="multiplayer">
-            {busy ? "Please wait…" : temporary ? "Save password" : "Login"}
+            {busy ? "Saving…" : "Save password"}
           </Button>
         </form>
         <Button
@@ -126,14 +91,12 @@ export function LoginScreen({
           type="button"
           variant="text"
           onClick={() => {
-            if (temporary)
-              void onLogout().catch((failure: unknown) =>
-                setError(failure instanceof Error ? failure.message : "Unable to log out"),
-              );
-            else onBack();
+            void onLogout().catch((failure: unknown) =>
+              setError(failure instanceof Error ? failure.message : "Unable to log out"),
+            );
           }}
         >
-          {temporary ? "Logout" : "Back"}
+          Logout
         </Button>
       </div>
     </main>

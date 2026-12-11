@@ -1,4 +1,4 @@
-import { connectionOptions, AccountError } from "./account";
+import { connectionOptions, AccountError, apiFetch } from "./account";
 export interface ChatPerson {
   id: number;
   username: string;
@@ -32,10 +32,8 @@ export interface ChatSnapshot {
 }
 async function request<T>(path: string, body?: object): Promise<T> {
   const { server } = await connectionOptions();
-  const response = await fetch(`${server}/api/account/chat${path}`, {
+  const response = await apiFetch(server, `/api/account/chat${path}`, {
     method: body ? "POST" : "GET",
-    credentials: "include",
-    cache: "no-store",
     headers: body ? { "Content-Type": "application/json" } : undefined,
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(10000),
@@ -44,7 +42,6 @@ async function request<T>(path: string, body?: object): Promise<T> {
     throw new Error("Chat unavailable. Retry shortly");
   const result = await response.json();
   if (!response.ok) {
-    if (response.status === 401) window.dispatchEvent(new Event("dashdevil-session-expired"));
     throw new AccountError(result.error ?? "Chat unavailable. Retry", response.status);
   }
   return result as T;

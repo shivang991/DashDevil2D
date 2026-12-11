@@ -22,14 +22,17 @@ export class LongDriveInput {
   private readonly surface: HTMLElement;
   private readonly availability: () => InputAvailability;
   private readonly command: (command: "pause" | "restart") => void;
+  private readonly onPlay?: () => void;
   constructor(
     surface: HTMLElement,
     availability: () => InputAvailability,
     command: (command: "pause" | "restart") => void,
+    onPlay?: () => void,
   ) {
     this.surface = surface;
     this.availability = availability;
     this.command = command;
+    this.onPlay = onPlay;
     window.addEventListener("keydown", this.keyDown);
     window.addEventListener("keyup", this.keyUp);
     window.addEventListener("blur", this.clear);
@@ -44,7 +47,10 @@ export class LongDriveInput {
   }
   setControl(source: string, movement: "left" | "right" | "accelerate", down: boolean): void {
     if (!down) this.active.delete(source);
-    else if (this.eligibleMovement()) this.active.set(source, movement);
+    else if (this.eligibleMovement()) {
+      this.active.set(source, movement);
+      this.onPlay?.();
+    }
   }
   clear = (): void => {
     this.active.clear();
@@ -86,8 +92,10 @@ export class LongDriveInput {
     // The browser marks held-key repeats even when keyup happened elsewhere.
     // A nonrepeat keydown is fresh and must recover after an undelivered keyup.
     if (!usable || event.repeat) return;
-    if (movement) this.active.set(key, movement);
-    else this.command(key === " " ? "pause" : "restart");
+    if (movement) {
+      this.active.set(key, movement);
+      this.onPlay?.();
+    } else this.command(key === " " ? "pause" : "restart");
   };
   private readonly keyUp = (event: KeyboardEvent) => {
     this.active.delete(event.key);

@@ -16,6 +16,10 @@ interface MenuScreenProps {
   account?: Account;
   onAdmin?: () => void;
   onLogin?: () => void;
+  signingIn?: boolean;
+  loginError?: string;
+  passwordChanged?: boolean;
+  onPasswordChangeSeen?: () => void;
   onLogout?: () => Promise<void>;
   onAccountSaved?: (account: Account) => void;
   onStartGame: () => void;
@@ -27,11 +31,17 @@ export function MenuScreen({
   onMultiplayer,
   account,
   onLogin,
+  signingIn,
+  loginError,
+  passwordChanged,
+  onPasswordChangeSeen,
   onAdmin,
   onLogout,
   onAccountSaved,
 }: MenuScreenProps) {
-  const [dialog, setDialog] = useState<"profile" | "history">();
+  const [dialog, setDialog] = useState<"profile" | "history" | undefined>(
+    passwordChanged ? "profile" : undefined,
+  );
   const trigger = useRef<HTMLButtonElement>(null);
   const [logoutError, setLogoutError] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
@@ -136,7 +146,11 @@ export function MenuScreen({
               <ProfileDialog
                 account={account}
                 open
-                onOpenChange={(open) => setDialog(open ? "profile" : undefined)}
+                passwordChanged={passwordChanged}
+                onOpenChange={(open) => {
+                  setDialog(open ? "profile" : undefined);
+                  if (!open) onPasswordChangeSeen?.();
+                }}
                 onCloseAutoFocus={restoreFocus}
                 onSaved={onAccountSaved}
               />
@@ -185,9 +199,18 @@ export function MenuScreen({
           </Button>
         )}
         {!authenticated && (
-          <button onClick={onLogin} className="text-sm text-blue-400 underline">
-            Sign in
+          <button
+            onClick={onLogin}
+            disabled={signingIn}
+            className="text-sm text-blue-400 underline"
+          >
+            {signingIn ? "Opening sign-in…" : "Sign in"}
           </button>
+        )}
+        {loginError && (
+          <p role="alert" className="text-sm text-red-400">
+            {loginError}
+          </p>
         )}
         <ConnectionIndicator />
       </div>

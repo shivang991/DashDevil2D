@@ -7,9 +7,9 @@ import { account, chatSnapshot, managedUsers } from "./accountFixtures";
 export function resetTransportMocks() {
   mocked(connectionOptions).mockResolvedValue({ server: location.origin });
   mocked(accountAPI.current).mockResolvedValue(account);
-  mocked(accountAPI.login).mockResolvedValue(account);
-  mocked(accountAPI.changeTemporaryPassword).mockResolvedValue(account);
-  mocked(accountAPI.changePassword).mockResolvedValue(account);
+  mocked(accountAPI.login).mockResolvedValue(undefined);
+  mocked(accountAPI.changeTemporaryPassword).mockResolvedValue(undefined);
+  mocked(accountAPI.changePassword).mockResolvedValue(undefined);
   mocked(accountAPI.updateProfile).mockImplementation(async (avatar) => ({
     ...account,
     avatar,

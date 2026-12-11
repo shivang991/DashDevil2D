@@ -7,7 +7,10 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const test = process.argv.includes("--test");
-const split = test && process.argv.includes("--split");
+const crossSite = test && process.argv.includes("--cross-site");
+const sameOrigin = test && process.argv.includes("--same-origin");
+const split = crossSite || (test && process.argv.includes("--split"));
+if (sameOrigin && split) throw new Error("Choose one hosting mode");
 const chat = process.argv.includes("--chat");
 const admin = process.argv.includes("--admin");
 const accounts = process.argv.includes("--accounts");
@@ -66,7 +69,8 @@ if (lan && ipIndex === -1 && addresses.length !== 1)
 const host = lan ? (ipIndex === -1 ? addresses[0] : args[ipIndex + 1]) : "127.0.0.1";
 if (lan && !addresses.includes(host)) throw new Error("--ip must belong to this computer");
 const bindHost = lan ? "0.0.0.0" : "127.0.0.1";
-const origin = `https://${split ? "play.dashdevil.test" : host}:4173`;
+const origin = `https://${split ? "play.dashdevil.test" : host}:${sameOrigin ? 8443 : 4173}`;
+const secondOrigin = crossSite ? "https://play.dashdevil-alt.test:4173" : undefined;
 const directory = test
   ? fs.mkdtempSync(path.join(os.tmpdir(), "dashdevil-transport-"))
   : path.join(root, ".local/transport");
@@ -113,6 +117,21 @@ if (!test) {
   );
 }
 run("go", ["build", "-o", path.join(directory, "diagnostic-server"), "./cmd/diagnostic"]);
+const backend = crossSite
+  ? "https://api.dashdevil-services.test:8443"
+  : split
+    ? "https://api.dashdevil.test:8443"
+    : config.server;
+const builtClient = path.join(directory, "client");
+if (sameOrigin) {
+  const build = spawnSync("pnpm", ["exec", "vite", "build", "--outDir", builtClient], {
+    cwd: path.join(root, "apps/client"),
+    env: { ...process.env, VITE_MULTIPLAYER_DEBUG: "true" },
+    stdio: "inherit",
+  });
+  if (build.status !== 0) throw new Error(`Same-origin client build failed (${build.status})`);
+}
+
 const database = path.join(directory, "accounts.sqlite");
 // Test credentials stay in the test-process environment, never the browser config.
 const testPassword = test && !diagnostic ? randomBytes(24).toString("base64url") : "";
@@ -330,6 +349,14 @@ const server = spawn(
     `${bindHost}:8443`,
     "--origin",
     origin,
+    ...(secondOrigin
+      ? [
+          "--frontends",
+          JSON.stringify({ [origin]: `${origin}/`, [secondOrigin]: `${secondOrigin}/` }),
+        ]
+      : []),
+    ...(crossSite && accounts ? ["--access-token-lifetime", "12s"] : []),
+    ...(sameOrigin ? ["--static", builtClient] : []),
     "--database",
     database,
     "--cert",
@@ -358,7 +385,6 @@ const server = spawn(
   },
 );
 children.push(server);
-const backend = split ? "https://api.dashdevil.test:8443" : config.server;
 const env = {
   ...process.env,
   // Transport acceptance tests inspect diagnostics hidden from normal play.
@@ -385,6 +411,8 @@ const env = {
   DASHDEVIL_ACCOUNT_TESTS: accounts ? "1" : "",
   DASHDEVIL_BOT_TESTS: bots ? "1" : "",
   DASHDEVIL_TEST_BACKEND: backend,
+  DASHDEVIL_TEST_SECOND_ORIGIN: secondOrigin ?? "",
+  DASHDEVIL_SAME_ORIGIN: sameOrigin ? origin : "",
   DASHDEVIL_TEST_ACCOUNT_PASSWORD: testPassword,
   DASHDEVIL_TRANSPORT_CONFIG: configPath,
   ...(split && {

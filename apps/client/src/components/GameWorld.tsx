@@ -9,9 +9,14 @@ interface GameWorldProps {
   /** Developer/test overrides captured by the session; no player tuning controls. */
   configuration?: ConfigurationOverrides | (() => ConfigurationOverrides);
   onBack?: () => void;
+  onPlay?: () => void;
 }
 
-export function GameWorld({ onBack, countdown, configuration, seed }: GameWorldProps) {
+export function GameWorld({ onBack, countdown, configuration, seed, onPlay }: GameWorldProps) {
+  const onPlayRef = useRef(onPlay);
+  useEffect(() => {
+    onPlayRef.current = onPlay;
+  }, [onPlay]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sessionRef = useRef<LongDriveSession | null>(null);
   const [ui, setUi] = useState<UISnapshot>({
@@ -33,6 +38,7 @@ export function GameWorld({ onBack, countdown, configuration, seed }: GameWorldP
       countdown,
       configuration,
       seed,
+      onPlay: () => onPlayRef.current?.(),
     });
     sessionRef.current = session;
     setUi(session.getSnapshot());

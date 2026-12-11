@@ -1,13 +1,24 @@
-import { test, expect } from "@playwright/test";
+import { chromium, test, expect, type Page } from "@playwright/test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { loginTestAccount } from "./account-helpers";
 
 test.describe.configure({ mode: "serial" });
+
+const secondOrigin = process.env.DASHDEVIL_TEST_SECOND_ORIGIN;
+async function waitForRenewal(page: Page) {
+  await page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/auth/refresh" && response.ok(),
+    { timeout: 20_000 },
+  );
+}
 
 test("temporary admin changes password, plays with an independent session, then logout forfeits every tab of only that session", async ({
   browser,
   baseURL,
 }, info) => {
-  test.setTimeout(60000);
+  test.setTimeout(90000);
   const contexts = await Promise.all([
     browser.newContext({ baseURL }),
     browser.newContext({ baseURL }),
@@ -17,6 +28,13 @@ test("temporary admin changes password, plays with an independent session, then 
     await host.goto("/");
     await expect(host.getByRole("button", { name: /Drag Race/ })).toBeEnabled();
     await host.getByRole("button", { name: "Sign in" }).click();
+    const backendOrigin = new URL(process.env.DASHDEVIL_TEST_BACKEND!).origin;
+    await expect
+      .poll(() => {
+        const url = new URL(host.url());
+        return url.origin + url.pathname;
+      })
+      .toBe(`${backendOrigin}/api/auth/authorize`);
     await host.getByLabel("Username").fill("test_driver");
     const temporary = process.env.DASHDEVIL_TEST_ACCOUNT_PASSWORD!;
     await host.getByLabel("Password", { exact: true }).fill(temporary);
@@ -47,6 +65,12 @@ test("temporary admin changes password, plays with an independent session, then 
     await host.getByRole("button", { name: "Create Room", exact: true }).click();
     await expect(host.getByTestId("room-code")).toHaveText(/^\d{4}$/);
     const code = await host.getByTestId("room-code").innerText();
+    await host.reload();
+    await expect(host).toHaveURL(/\/multiplayer\/drag-race$/);
+    await expect(host.getByTestId("room-code")).toHaveText(code);
+    const logout = await contexts[0].newPage();
+    await logout.goto(secondOrigin || "/");
+    await expect(logout.getByRole("button", { name: "Account menu" })).toBeVisible();
     await guest.getByRole("button", { name: /Drag Race/ }).click();
     await guest.getByRole("button", { name: "Join Room", exact: true }).click();
     await guest.getByLabel("Room code").fill(code);
@@ -75,8 +99,11 @@ test("temporary admin changes password, plays with an independent session, then 
         .poll(async () => Number(await page.getByTestId("round-time").textContent()))
         .toBeGreaterThan(0);
     }
-    const logout = await contexts[0].newPage();
-    await logout.goto("/");
+    if (secondOrigin) {
+      await Promise.all([waitForRenewal(host), waitForRenewal(logout)]);
+      await expect(host.getByRole("img", { name: "Multiplayer race" })).toBeVisible();
+      await expect(guest.getByRole("img", { name: "Multiplayer race" })).toBeVisible();
+    }
     await logout.getByRole("button", { name: "Account menu" }).click();
     await logout.getByRole("menuitem", { name: "Profile", exact: true }).click();
     await expect(
@@ -103,11 +130,44 @@ test("temporary admin changes password, plays with an independent session, then 
     await guest.getByRole("button", { name: "Back", exact: true }).click();
     await expect(guest.getByRole("button", { name: /Drag Race/ })).toBeEnabled();
     await info.attach("guest-after-logout", {
-      body: await host.screenshot(),
+      body: await guest.screenshot(),
       contentType: "image/png",
     });
   } finally {
     await Promise.all(contexts.map((context) => context.close()));
+  }
+});
+
+test("a restarted browser restores the shared sign-in and the requested admin route", async ({
+  baseURL,
+}, info) => {
+  test.skip(!secondOrigin, "Requires unrelated frontend sites and third-party cookie blocking");
+  const profile = await mkdtemp(join(tmpdir(), "dashdevil-browser-"));
+  const launch = () =>
+    chromium.launchPersistentContext(profile, {
+      channel: "chrome",
+      ...info.project.use.launchOptions,
+    });
+  try {
+    const first = await launch();
+    try {
+      const page = first.pages()[0] ?? (await first.newPage());
+      await page.goto(baseURL!);
+      await loginTestAccount(page);
+    } finally {
+      await first.close();
+    }
+    const restarted = await launch();
+    try {
+      const page = restarted.pages()[0] ?? (await restarted.newPage());
+      await page.goto(`${secondOrigin}/admin`);
+      await expect(page).toHaveURL(`${secondOrigin}/admin`);
+      await expect(page.getByRole("heading", { name: /^Users/ })).toBeVisible();
+    } finally {
+      await restarted.close();
+    }
+  } finally {
+    await rm(profile, { recursive: true, force: true });
   }
 });
 
@@ -120,6 +180,9 @@ test("avatar edits compress oversized sources, save explicitly, discard on Escap
   await loginTestAccount(page);
   const otherContext = await browser.newContext({ baseURL });
   const other = await otherContext.newPage();
+  const sameBrowser = await page.context().newPage();
+  await sameBrowser.goto(secondOrigin || "/");
+  await expect(sameBrowser.getByRole("button", { name: "Account menu" })).toBeVisible();
   await other.goto("/");
   await loginTestAccount(other);
   const trigger = page.getByRole("button", { name: "Account menu" });
@@ -197,6 +260,9 @@ test("avatar edits compress oversized sources, save explicitly, discard on Escap
   await page.getByRole("button", { name: "Save password", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Password changed");
   process.env.DASHDEVIL_TEST_ACCOUNT_PASSWORD = newPassword;
+  await sameBrowser.reload();
+  await expect(sameBrowser.getByRole("button", { name: "Account menu" })).toBeVisible();
+  await sameBrowser.close();
   await other.reload();
   await expect(other.getByRole("button", { name: "Sign in" })).toBeVisible();
   await otherContext.close();

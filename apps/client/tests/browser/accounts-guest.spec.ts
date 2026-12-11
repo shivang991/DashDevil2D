@@ -9,10 +9,7 @@ test("guest menu offers both race modes, sign-in and Long Drive", async ({ page 
   await expect(page.getByRole("button", { name: "Login to join devils" })).toBeDisabled();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Login", exact: true })).toBeVisible();
-  await expect(page.getByLabel("Username")).toBeVisible();
-  await expect(page.getByLabel("Password", { exact: true })).toHaveAttribute("minlength", "6");
-  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Sign-in unavailable");
   await page.getByRole("button", { name: /Long Drive/ }).click();
   await expect(page.locator("canvas")).toBeVisible();
 });

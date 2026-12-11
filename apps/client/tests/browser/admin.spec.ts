@@ -22,12 +22,25 @@ test("admin creates, edits, resets and deletes users; normal accounts have no ad
   await page.getByRole("dialog").getByRole("button", { name: "Create user", exact: true }).click();
   const context = await browser.newContext({ baseURL });
   const driver = await context.newPage();
+  const anotherBrowser = await browser.newContext({ baseURL });
+  const other = await anotherBrowser.newPage();
   try {
-    await driver.goto("/");
-    await driver.getByRole("button", { name: "Sign in" }).click();
-    await driver.getByLabel("Username").fill("Panel_Driver");
-    await driver.getByLabel("Password", { exact: true }).fill(password);
-    await driver.getByRole("button", { name: "Login", exact: true }).click();
+    async function signIn(
+      frontend: typeof driver,
+      origin: string,
+      username: string,
+      secret: string,
+    ) {
+      await frontend.goto(origin);
+      await frontend.getByRole("button", { name: "Sign in" }).click();
+      await frontend.getByLabel("Username").fill(username);
+      await frontend.getByLabel("Password", { exact: true }).fill(secret);
+      await frontend.getByRole("button", { name: "Login", exact: true }).click();
+    }
+    const secondOrigin = process.env.DASHDEVIL_TEST_SECOND_ORIGIN || "/";
+    await signIn(driver, "/", "Panel_Driver", password);
+    await signIn(other, secondOrigin, "Panel_Driver", password);
+    await expect(other.getByRole("button", { name: "Account menu" })).toBeVisible();
     await expect(driver.getByRole("button", { name: /Drag Race/ })).toBeEnabled();
     await expect(driver.getByRole("button", { name: "Admin", exact: true })).toHaveCount(0);
     const row = page.getByRole("row").filter({ hasText: "Panel_Driver" });
@@ -74,9 +87,15 @@ test("admin creates, edits, resets and deletes users; normal accounts have no ad
     await renamed.getByRole("button", { name: /More actions/ }).click();
     await page.getByRole("menuitem", { name: "Reset password" }).click();
     await page.getByRole("button", { name: "Confirm reset", exact: true }).click();
-    await expect(page.getByLabel("Temporary password", { exact: true })).toBeVisible();
-    await driver.reload();
-    await expect(driver.getByRole("button", { name: /Drag Race/ })).toBeDisabled();
+    const temporary = page.getByLabel("Temporary password", { exact: true });
+    await expect(temporary).toBeVisible();
+    const newPassword = await temporary.inputValue();
+    for (const session of [driver, other]) {
+      await session.reload();
+      await expect(session.getByRole("button", { name: "Sign in" })).toBeVisible();
+    }
+    await signIn(other, secondOrigin, "Panel_Renamed", newPassword);
+    await expect(other.getByRole("heading", { name: "Change temporary password" })).toBeVisible();
     await page.getByRole("button", { name: "Dismiss password" }).click();
     await renamed.getByRole("button", { name: /More actions/ }).click();
     await page.getByRole("menuitem", { name: "Delete user" }).click();
@@ -99,6 +118,6 @@ test("admin creates, edits, resets and deletes users; normal accounts have no ad
     await page.getByRole("button", { name: "Back to game", exact: true }).click();
     await expect(page.getByRole("button", { name: /Long Drive/ })).toBeVisible();
   } finally {
-    await context.close();
+    await Promise.all([context.close(), anotherBrowser.close()]);
   }
 });

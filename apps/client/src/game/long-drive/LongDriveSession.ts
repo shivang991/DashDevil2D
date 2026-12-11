@@ -24,6 +24,7 @@ export interface SessionOptions {
   seed?: number;
   /** Developer/test source read only before each capture; never a player tuning UI. */
   configuration?: ConfigurationOverrides | (() => ConfigurationOverrides);
+  onPlay?: () => void;
 }
 export interface UISnapshot {
   readonly health: number;
@@ -66,6 +67,7 @@ export class LongDriveSession {
         suspended: this.suspended(),
       }),
       (command) => this.command(command),
+      () => this.options.onPlay?.(),
     );
     this.resize();
     if (typeof ResizeObserver !== "undefined") {
