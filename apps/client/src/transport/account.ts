@@ -45,11 +45,13 @@ interface SignInTransaction {
   verifier: string;
   challenge: string;
   returnTo: string;
+  menuPath?: "/" | "/admin";
   intent: "restore" | "login" | "password" | "temporary-password";
 }
 interface SignInResult {
   account?: Account;
   returnTo?: string;
+  menuPath?: "/" | "/admin";
   error?: string;
   passwordChanged?: boolean;
   redirecting?: boolean;
@@ -79,7 +81,10 @@ function base64url(bytes: Uint8Array) {
     .replaceAll("/", "_")
     .replace(/=+$/, "");
 }
-async function createTransaction(intent: SignInTransaction["intent"]): Promise<SignInTransaction> {
+async function createTransaction(
+  intent: SignInTransaction["intent"],
+  menuPath?: SignInTransaction["menuPath"],
+): Promise<SignInTransaction> {
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const challenge = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
   return {
@@ -89,12 +94,23 @@ async function createTransaction(intent: SignInTransaction["intent"]): Promise<S
     challenge: base64url(new Uint8Array(challenge)),
     returnTo:
       location.pathname === "/login" ? "/" : location.pathname + location.search + location.hash,
+    menuPath,
     intent,
   };
 }
-async function startSignIn(intent: "restore" | "login") {
+async function startSignIn(intent: "restore" | "login", menuPath?: SignInTransaction["menuPath"]) {
   const { server } = await connectionOptions(AbortSignal.timeout(5000));
-  const transaction = await createTransaction(intent);
+  const available = await apiFetch(
+    server,
+    "/api/ping",
+    { signal: AbortSignal.timeout(3000) },
+    false,
+  ).then(
+    (response) => response.ok,
+    () => false,
+  );
+  if (!available) throw new Error("Sign-in unavailable. Try again shortly");
+  const transaction = await createTransaction(intent, menuPath);
   sessionStorage.setItem(transactionKey, JSON.stringify(transaction));
   const url = new URL("/api/auth/authorize", server);
   url.search = new URLSearchParams({
@@ -106,7 +122,7 @@ async function startSignIn(intent: "restore" | "login") {
   location.replace(url.href);
 }
 
-async function finishSignIn(): Promise<SignInResult> {
+async function finishSignIn(menuPath?: SignInTransaction["menuPath"]): Promise<SignInResult> {
   // A frontend without local transport tooling can still run the solo game.
   if (!window.isSecureContext) return {};
   const url = new URL(location.href);
@@ -114,7 +130,7 @@ async function finishSignIn(): Promise<SignInResult> {
   const code = url.searchParams.get("code");
   const error = url.searchParams.get("error");
   if (url.pathname !== callback.pathname || (!code && !error)) {
-    return startSignIn("restore").then(
+    return startSignIn("restore", menuPath).then(
       () => ({ redirecting: true }),
       () => ({}),
     );
@@ -150,14 +166,19 @@ async function finishSignIn(): Promise<SignInResult> {
       },
       false,
     );
-    return { account: grant.session, returnTo, passwordChanged: transaction.intent === "password" };
+    return {
+      account: grant.session,
+      returnTo,
+      menuPath: transaction.menuPath,
+      passwordChanged: transaction.intent === "password",
+    };
   } catch {
     return { returnTo, error: "Sign-in failed. Try again." };
   }
 }
 
-export function restoreSignIn() {
-  bootstrap ??= finishSignIn();
+export function restoreSignIn(menuPath?: SignInTransaction["menuPath"]) {
+  bootstrap ??= finishSignIn(menuPath);
   return bootstrap;
 }
 

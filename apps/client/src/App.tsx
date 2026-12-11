@@ -42,7 +42,10 @@ function SoloRoute(props: { countdown: 5 | 3; onBack: () => void }) {
 function App() {
   const hasStarted = useRef(false);
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
+  const menuPath = useRef<"/" | "/admin" | undefined>(
+    state?.menuPath === "/" || state?.menuPath === "/admin" ? state.menuPath : undefined,
+  );
   const screen =
     pathname === "/"
       ? "menu"
@@ -98,10 +101,19 @@ function App() {
     const revisit = (event: PageTransitionEvent) => {
       if (event.persisted) activeVisit();
     };
-    void restoreSignIn()
-      .then((result) => {
+    void restoreSignIn(menuPath.current)
+      .then(async (result) => {
         if (disposed || result.redirecting) return;
-        if (result.returnTo) void navigate(result.returnTo, { replace: true });
+        if (result.returnTo) {
+          // A top-level sign-in creates a new document. Restore the menu as the
+          // previous in-app entry so Back still runs the game’s leave confirmation.
+          if (result.menuPath) {
+            await navigate(result.menuPath, { replace: true });
+            if (disposed) return;
+            await navigate(result.returnTo, { state: { menuPath: result.menuPath } });
+          } else await navigate(result.returnTo, { replace: true });
+        }
+        if (disposed) return;
         if (result.account) {
           signedIn.current = true;
           setAccount(result.account);
@@ -191,7 +203,7 @@ function App() {
     void navigate("/", { flushSync: true });
   };
   const selectMode = (mode: MultiplayerMode) => {
-    void navigate(multiplayerPath(mode), { flushSync: true });
+    void navigate(multiplayerPath(mode), { flushSync: true, state: { menuPath: pathname } });
   };
 
   return (
@@ -219,7 +231,7 @@ function App() {
             gameAudio.unlock();
             setCountdown(hasStarted.current ? 3 : 5);
             hasStarted.current = true;
-            void navigate("/long-drive", { flushSync: true });
+            void navigate("/long-drive", { flushSync: true, state: { menuPath: pathname } });
           }}
         />
       ) : screen === "multiplayer" ? (

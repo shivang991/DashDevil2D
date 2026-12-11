@@ -57,9 +57,12 @@ export function MultiplayerScreen({
   }, [blocker.state]);
   useEffect(() => {
     if (state?.room && state.room.mode !== mode) {
-      void navigate(multiplayerPath(state.room.mode as MultiplayerMode), { replace: true });
+      void navigate(multiplayerPath(state.room.mode as MultiplayerMode), {
+        replace: true,
+        state: location.state,
+      });
     }
-  }, [state?.room, mode, navigate]);
+  }, [state?.room, mode, navigate, location.state]);
   useEffect(() => {
     let disposed = false;
     const focus = () => connection.current?.focus(document.hasFocus(), document.hidden);
