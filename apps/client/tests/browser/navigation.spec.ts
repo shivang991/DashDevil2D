@@ -26,7 +26,7 @@ async function mockBrowserSignIn(page: Page, signedIn: boolean) {
         session: account,
         accessToken: "navigation-test-access",
         refreshToken: "navigation-test-refresh",
-        accessExpiresAt: "2099-01-01",
+        accessExpiresInMs: 300_000,
       },
     }),
   );

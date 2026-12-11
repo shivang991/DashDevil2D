@@ -25,6 +25,12 @@ test("temporary admin changes password, plays with an independent session, then 
   ]);
   const [host, guest] = await Promise.all(contexts.map((context) => context.newPage()));
   try {
+    if (secondOrigin) {
+      await host.addInitScript(() => {
+        const now = Date.now.bind(Date);
+        Date.now = () => now() - 30 * 60_000;
+      });
+    }
     await host.goto("/");
     await expect(host.getByRole("button", { name: /Drag Race/ })).toBeEnabled();
     await host.getByRole("button", { name: "Sign in" }).click();
@@ -138,7 +144,7 @@ test("temporary admin changes password, plays with an independent session, then 
   }
 });
 
-test("a restarted browser restores the shared sign-in and the requested admin route", async ({
+test("a restarted browser recovers its restored room tab and opens another frontend", async ({
   baseURL,
 }, info) => {
   test.skip(!secondOrigin, "Requires unrelated frontend sites and third-party cookie blocking");
@@ -147,19 +153,32 @@ test("a restarted browser restores the shared sign-in and the requested admin ro
     chromium.launchPersistentContext(profile, {
       channel: "chrome",
       ...info.project.use.launchOptions,
+      args: [...(info.project.use.launchOptions?.args ?? []), "--restore-last-session"],
     });
   try {
     const first = await launch();
+    let code: string;
     try {
       const page = first.pages()[0] ?? (await first.newPage());
       await page.goto(baseURL!);
       await loginTestAccount(page);
+      await page.getByRole("button", { name: /Road Rage/ }).click();
+      await page.getByRole("button", { name: "Create Room", exact: true }).click();
+      await expect(page.getByTestId("connection-state")).toHaveText("Connected");
+      code = await page.getByTestId("room-code").innerText();
     } finally {
       await first.close();
     }
     const restarted = await launch();
     try {
-      const page = restarted.pages()[0] ?? (await restarted.newPage());
+      await expect
+        .poll(() => restarted.pages().some((page) => page.url() !== "about:blank"))
+        .toBe(true);
+      const restored = restarted.pages().find((page) => page.url() !== "about:blank")!;
+      await expect(restored).toHaveURL(/\/multiplayer\/road-rage$/);
+      await expect(restored.getByTestId("room-code")).toHaveText(code);
+      await expect(restored.getByTestId("connection-state")).toHaveText("Connected");
+      const page = await restarted.newPage();
       await page.goto(`${secondOrigin}/admin`);
       await expect(page).toHaveURL(`${secondOrigin}/admin`);
       await expect(page.getByRole("heading", { name: /^Users/ })).toBeVisible();

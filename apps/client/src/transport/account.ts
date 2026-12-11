@@ -33,11 +33,14 @@ export class AccountError extends Error {
   }
 }
 
-interface Grant {
+interface GrantResponse {
   session: Account;
   accessToken: string;
   refreshToken: string;
-  accessExpiresAt: string;
+  accessExpiresInMs: number;
+}
+interface Grant extends GrantResponse {
+  accessDeadline: number;
 }
 interface SignInTransaction {
   callback: string;
@@ -157,15 +160,11 @@ async function finishSignIn(menuPath?: SignInTransaction["menuPath"]): Promise<S
           : "Sign-in failed. Try again.",
     };
   try {
-    grant = await request<Grant>(
-      "/api/auth/exchange",
-      {
-        code,
-        callback: transaction.callback,
-        verifier: transaction.verifier,
-      },
-      false,
-    );
+    grant = await requestGrant("/api/auth/exchange", {
+      code,
+      callback: transaction.callback,
+      verifier: transaction.verifier,
+    });
     return {
       account: grant.session,
       returnTo,
@@ -194,20 +193,24 @@ function expireSignIn(previous: Grant) {
 async function accessToken(force = false): Promise<string | undefined> {
   if (!grant) return;
   const previous = grant;
-  if (!force && Date.parse(previous.accessExpiresAt) - Date.now() > refreshMarginMs)
+  if (!force && previous.accessDeadline - performance.now() > refreshMarginMs)
     return previous.accessToken;
-  renewal ??= request<Grant>("/api/auth/refresh", { refreshToken: previous.refreshToken }, false)
+  renewal ??= requestGrant("/api/auth/refresh", { refreshToken: previous.refreshToken })
     .then((next) => {
       if (grant === previous) grant = next;
     })
     .catch((error: unknown) => {
       if (error instanceof AccountError && error.status === 401) expireSignIn(previous);
-      else if (Date.parse(previous.accessExpiresAt) <= Date.now()) throw error;
+      else throw error;
     })
     .finally(() => {
       renewal = undefined;
     });
-  await renewal;
+  try {
+    await renewal;
+  } catch (error) {
+    if (force || previous.accessDeadline <= performance.now()) throw error;
+  }
   return grant?.accessToken;
 }
 
@@ -232,12 +235,7 @@ export async function apiFetch(
   if (!token || response.status !== 401 || previous?.accessToken !== token) return response;
 
   // An in-flight request can reach the server just after its access token expires.
-  const replacement =
-    grant !== previous
-      ? grant?.accessToken
-      : Date.parse(previous.accessExpiresAt) - Date.now() <= refreshMarginMs
-        ? await accessToken(true)
-        : undefined;
+  const replacement = grant !== previous ? grant?.accessToken : await accessToken(true);
   if (replacement && replacement !== token) {
     const renewed = grant;
     const retry = await send(replacement);
@@ -267,6 +265,12 @@ async function request<T>(path: string, body?: object, authenticated = true): Pr
     throw new AccountError(result.error ?? "Request failed. Try again", response.status);
   return result as T;
 }
+async function requestGrant(path: string, body: object): Promise<Grant> {
+  const requestedAt = performance.now();
+  const response = await request<GrantResponse>(path, body, false);
+  return { ...response, accessDeadline: requestedAt + response.accessExpiresInMs };
+}
+
 async function changePassword(password: string, currentPassword?: string) {
   const transaction = await createTransaction(
     currentPassword === undefined ? "temporary-password" : "password",
@@ -310,7 +314,7 @@ export const accountAPI = {
   history: (page: number) => request<RaceHistoryPage>(`/api/account/history?page=${page}`),
   current: () => request<Account>("/api/account"),
   login: () => startSignIn("login"),
-  activity: () => (grant ? request<Account>("/api/auth/activity", {}) : Promise.resolve()),
+  activity: () => (grant ? request<{ ok: boolean }>("/api/auth/activity", {}) : Promise.resolve()),
   changeTemporaryPassword: (password: string) => changePassword(password),
   updateProfile: (avatar?: string) => request<Account>("/api/account/profile", { avatar }),
   changePassword: (currentPassword: string, password: string) =>
