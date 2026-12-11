@@ -154,11 +154,6 @@ func (s *Server) authorize(c *fiber.Ctx) error {
 	token := c.Cookies(sessionCookie)
 	now := s.config.Now()
 	if session, err := s.config.Accounts.Authenticate(token, now); err == nil {
-		expires, err := s.config.Accounts.RecordActivity(session.ID, now)
-		if err != nil {
-			return accountError(c, 503, "Unable to restore sign-in")
-		}
-		s.multiplayer.RefreshSession(session.ID, expires)
 		setBrowserCookie(c, token)
 		return s.issueCode(c, a, session.ID)
 	}
@@ -268,6 +263,9 @@ func (s *Server) exchange(c *fiber.Ctx) error {
 	}
 	delete(s.transactions, request.Code)
 	grant, err := s.config.Accounts.IssueBrowserGrant(entry.session, s.requestOrigin(c), s.config.Now(), s.config.AccessTokenLifetime)
+	if err == nil {
+		s.multiplayer.RefreshSession(grant.Session.ID, grant.Session.Expires)
+	}
 	return grantResponse(c, grant, err)
 }
 

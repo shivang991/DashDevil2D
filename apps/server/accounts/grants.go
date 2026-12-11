@@ -63,6 +63,9 @@ func (s *Store) IssueBrowserGrant(sessionID, origin string, now time.Time, lifet
 		return BrowserGrant{}, err
 	}
 	defer tx.Rollback()
+	if grant.Session.Expires, err = extendSession(tx, sessionID, now); err != nil {
+		return BrowserGrant{}, err
+	}
 	if _, err = tx.Exec(`DELETE FROM browser_grants WHERE session=? AND expires<=?`, sessionID, now.Unix()); err != nil {
 		return BrowserGrant{}, err
 	}
@@ -141,8 +144,14 @@ func (s *Store) AuthenticateAccess(token, origin string, now time.Time) (Session
 
 // RecordActivity slides the deadline for a browser that was live at the visit or input.
 func (s *Store) RecordActivity(id string, at time.Time) (time.Time, error) {
+	return extendSession(s.db, id, at)
+}
+
+func extendSession(db interface {
+	QueryRow(string, ...any) *sql.Row
+}, id string, at time.Time) (time.Time, error) {
 	var expires int64
-	err := s.db.QueryRow(`UPDATE sessions SET expires=MAX(expires,?) WHERE id=? AND expires>? RETURNING expires`, at.Add(Lifetime).Unix(), id, at.Unix()).Scan(&expires)
+	err := db.QueryRow(`UPDATE sessions SET expires=MAX(expires,?) WHERE id=? AND expires>? RETURNING expires`, at.Add(Lifetime).Unix(), id, at.Unix()).Scan(&expires)
 	if errors.Is(err, sql.ErrNoRows) {
 		return time.Time{}, ErrSession
 	}

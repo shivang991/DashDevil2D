@@ -263,7 +263,7 @@ func TestBrowserGrantsRenewIndependentlyAndRevokeAcrossFrontends(t *testing.T) {
 }
 
 func TestBrowserSessionSlidesOnlyWithActivity(t *testing.T) {
-	for _, activity := range []string{"background", "visible visit", "top-level restoration"} {
+	for _, activity := range []string{"background", "uncompleted authorization", "visible visit", "top-level restoration"} {
 		t.Run(activity, func(t *testing.T) {
 			now, advance := lifecycleClock()
 			s, browser := browserFixture(t, now)
@@ -284,12 +284,19 @@ func TestBrowserSessionSlidesOnlyWithActivity(t *testing.T) {
 					t.Fatalf("visit: %d", status)
 				}
 			}
+			if activity == "uncompleted authorization" {
+				a := newBrowserAuthorization(secondCallback)
+				query := a.values()
+				query.Set("prompt", "none")
+				response, _ := navigate(t, browser, s.URL()+"/api/auth/authorize?"+query.Encode())
+				callbackCode(t, response, a)
+			}
 			if activity == "top-level restoration" {
 				browserRestore(t, s, browser, newBrowserAuthorization(secondCallback), secondOrigin)
 			}
 			advance(2 * 24 * time.Hour)
 			want, from := 200, origin
-			if activity == "background" {
+			if activity == "background" || activity == "uncompleted authorization" {
 				want = 401
 			}
 			if activity == "top-level restoration" {
