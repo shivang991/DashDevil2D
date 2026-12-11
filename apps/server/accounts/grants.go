@@ -23,10 +23,11 @@ const grantSchema = `
  CREATE INDEX IF NOT EXISTS browser_access_expiry ON browser_access(expires);`
 
 type BrowserGrant struct {
-	Session         Session   `json:"session"`
-	AccessToken     string    `json:"accessToken"`
-	RefreshToken    string    `json:"refreshToken"`
-	AccessExpiresAt time.Time `json:"accessExpiresAt"`
+	Session           Session   `json:"session"`
+	AccessToken       string    `json:"accessToken"`
+	RefreshToken      string    `json:"refreshToken"`
+	AccessExpiresAt   time.Time `json:"accessExpiresAt"`
+	AccessExpiresInMs int64     `json:"accessExpiresInMs"`
 }
 
 func BearerToken(header string) string {
@@ -46,7 +47,10 @@ func newBrowserGrant(session Session, now time.Time, lifetime time.Duration) (Br
 	if err != nil {
 		return BrowserGrant{}, err
 	}
-	return BrowserGrant{session, access, refresh, now.Add(lifetime).Truncate(time.Millisecond)}, nil
+	return BrowserGrant{
+		Session: session, AccessToken: access, RefreshToken: refresh,
+		AccessExpiresAt: now.Add(lifetime).Truncate(time.Millisecond), AccessExpiresInMs: lifetime.Milliseconds(),
+	}, nil
 }
 
 func (s *Store) IssueBrowserGrant(sessionID, origin string, now time.Time, lifetime time.Duration) (BrowserGrant, error) {
@@ -131,15 +135,10 @@ func (s *Store) AuthenticateAccess(token, origin string, now time.Time) (Session
 	if len(token) != 43 || origin == "" {
 		return Session{}, ErrSession
 	}
-	var sessionID string
-	err := s.db.QueryRow(`SELECT g.session FROM browser_access a JOIN browser_grants g ON g.id=a.grant_id WHERE a.token=? AND a.expires>? AND g.origin=?`, TokenID(token), now.UnixMilli(), origin).Scan(&sessionID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Session{}, ErrSession
-	}
-	if err != nil {
-		return Session{}, err
-	}
-	return s.Session(sessionID, now)
+	row := s.db.QueryRow(`SELECT `+sessionColumns+` FROM `+sessionAccounts+`
+		JOIN browser_grants g ON g.session=s.id JOIN browser_access b ON b.grant_id=g.id
+		WHERE b.token=? AND b.expires>? AND g.origin=? AND s.expires>?`, TokenID(token), now.UnixMilli(), origin, now.Unix())
+	return s.observeSession(row, now)
 }
 
 // RecordActivity slides the deadline for a browser that was live at the visit or input.

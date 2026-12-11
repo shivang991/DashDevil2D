@@ -38,6 +38,7 @@ type browserTransaction struct {
 	// A password handoff sets a new cookie only in the initiating browser.
 	previousSession string
 	newCookie       string
+	passwordChange  *accounts.PreparedPasswordChange
 }
 
 var (
@@ -51,6 +52,7 @@ var signInPage = template.Must(template.New("sign in").Parse(`<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign in · DashDevil</title>
+<script src="/api/auth/sign-in.js" defer></script>
 <style>
 :root { color-scheme: dark; font: 100% system-ui, sans-serif; background: #12151c; color: #f5f4fd; }
 body { min-height: 100svh; display: grid; place-items: center; margin: 0; }
@@ -78,9 +80,56 @@ button[type=submit]:first-child { background: #ffe358; color: #19160d; border-co
 </body>
 </html>`))
 
+const browserSignIn = `
+const form = document.querySelector("form");
+const lockName = "dashdevil-browser-sign-in";
+if (navigator.locks) {
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const fields = new URLSearchParams(new FormData(form, event.submitter));
+    const buttons = form.querySelectorAll("button");
+    for (const button of buttons) button.disabled = true;
+    try {
+      // Keep the lock until fetch has delivered the first-party Set-Cookie.
+      const result = await navigator.locks.request(lockName, async () => {
+        const response = await fetch(form.getAttribute("action"), {
+          method: "POST",
+          body: fields,
+          headers: { Accept: "application/json" },
+          credentials: "same-origin",
+          mode: "same-origin",
+        });
+        return response.json();
+      });
+      if (result.redirect) {
+        location.replace(result.redirect);
+        return;
+      }
+      showError(result.error);
+    } catch {
+      showError("Sign-in unavailable. Try again shortly");
+    }
+    for (const button of buttons) button.disabled = false;
+  });
+}
+function showError(message) {
+  let alert = document.querySelector('[role="alert"]');
+  if (!alert) {
+    alert = document.createElement("p");
+    alert.setAttribute("role", "alert");
+    form.before(alert);
+  }
+  alert.textContent = message;
+}
+`
+
 func (s *Server) browserRoutes() {
 	s.app.Get("/api/auth/authorize", s.authorize)
 	s.app.Post("/api/auth/login", s.browserLogin)
+	s.app.Get("/api/auth/sign-in.js", func(c *fiber.Ctx) error {
+		c.Set("X-Content-Type-Options", "nosniff")
+		return c.Type("js").SendString(browserSignIn)
+	})
 	s.app.Get("/api/auth/continue", s.continuePassword)
 	s.app.Post("/api/auth/exchange", s.exchange)
 	s.app.Post("/api/auth/refresh", s.refresh)
@@ -98,6 +147,9 @@ func navigateCallback(c *fiber.Ctx, a authorization, param, value string) error 
 	query.Set("state", a.State)
 	query.Set(param, value)
 	target.RawQuery = query.Encode()
+	if c.Method() == fiber.MethodPost && c.Get("Accept") == "application/json" {
+		return c.JSON(fiber.Map{"redirect": target.String()})
+	}
 	return c.Redirect(target.String(), fiber.StatusFound)
 }
 
@@ -169,33 +221,50 @@ func (s *Server) authorize(c *fiber.Ctx) error {
 }
 
 func renderSignIn(c *fiber.Ctx, status int, callback, transaction, username, message string) error {
+	if c.Get("Accept") == "application/json" {
+		return accountError(c, status, message)
+	}
 	var html bytes.Buffer
 	if err := signInPage.Execute(&html, struct{ Transaction, Username, Message string }{transaction, username, message}); err != nil {
 		return err
 	}
 	target, _ := url.Parse(callback)
-	c.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' "+target.Scheme+"://"+target.Host+"; frame-ancestors 'none'; base-uri 'none'")
+	c.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; form-action 'self' "+target.Scheme+"://"+target.Host+"; frame-ancestors 'none'; base-uri 'none'")
 	c.Set("X-Content-Type-Options", "nosniff")
 	c.Set("Referrer-Policy", "same-origin")
 	return c.Type("html").Status(status).Send(html.Bytes())
 }
 
+func (s *Server) loginForm(key string) (browserTransaction, bool) {
+	entry, ok := s.transactions[key]
+	return entry, ok && entry.session == "" && entry.previousSession == "" && s.config.Now().Before(entry.expires)
+}
+
 func (s *Server) browserLogin(c *fiber.Ctx) error {
-	if c.Get("Origin") != "https://"+c.Get("Host") || c.Get("Content-Type") != "application/x-www-form-urlencoded" || len(c.Body()) > 16384 || s.config.Accounts == nil {
+	if c.Get("Origin") != "https://"+c.Get("Host") || strings.Split(c.Get("Content-Type"), ";")[0] != "application/x-www-form-urlencoded" || len(c.Body()) > 16384 || s.config.Accounts == nil {
 		return accountError(c, 403, "Request rejected")
 	}
 	form := c.Request().PostArgs()
 	key := string(form.Peek("transaction"))
 	s.config.Auth.Lock()
-	defer s.config.Auth.Unlock()
-	entry, ok := s.transactions[key]
-	if !ok || entry.session != "" || !s.config.Now().Before(entry.expires) {
+	entry, ok := s.loginForm(key)
+	if !ok {
+		s.config.Auth.Unlock()
 		return accountError(c, 400, "Sign-in expired. Return to the game and try again")
 	}
 	if string(form.Peek("action")) == "cancel" {
+		defer s.config.Auth.Unlock()
 		delete(s.transactions, key)
 		return navigateCallback(c, entry.authorization, "error", "access_denied")
 	}
+	// A form opened before another tab signed in joins that browser session.
+	if session, err := s.config.Accounts.Authenticate(c.Cookies(sessionCookie), s.config.Now()); err == nil {
+		defer s.config.Auth.Unlock()
+		delete(s.transactions, key)
+		return s.issueCode(c, entry.authorization, session.ID)
+	}
+	s.config.Auth.Unlock()
+
 	username, password := string(form.Peek("username")), string(form.Peek("password"))
 	if len(username) > 24 {
 		username = ""
@@ -210,16 +279,17 @@ func (s *Server) browserLogin(c *fiber.Ctx) error {
 	default:
 		return renderSignIn(c, 429, entry.Callback, key, username, "Login busy. Try again shortly")
 	}
-	now := s.config.Now()
-	// A second form might be submitted after another tab signs the browser in.
-	// Keep the first sign-in shared instead of creating two live browser sessions.
-	if token := c.Cookies(sessionCookie); token != "" {
-		if session, err := s.config.Accounts.Authenticate(token, now); err == nil {
-			delete(s.transactions, key)
-			return s.issueCode(c, entry.authorization, session.ID)
-		}
+	login, err := s.config.Accounts.VerifyLogin(username, password)
+	if err != nil {
+		return renderSignIn(c, 401, entry.Callback, key, username, accounts.ErrCredentials.Error())
 	}
-	session, token, err := s.config.Accounts.Login(username, password, now)
+
+	s.config.Auth.Lock()
+	defer s.config.Auth.Unlock()
+	if _, ok := s.loginForm(key); !ok {
+		return accountError(c, 400, "Sign-in expired. Return to the game and try again")
+	}
+	session, token, err := s.config.Accounts.StartBrowserSession(login, s.config.Now())
 	if err != nil {
 		return renderSignIn(c, 401, entry.Callback, key, username, accounts.ErrCredentials.Error())
 	}
@@ -230,17 +300,34 @@ func (s *Server) browserLogin(c *fiber.Ctx) error {
 }
 
 func (s *Server) continuePassword(c *fiber.Ctx) error {
-	key := c.Query("transaction")
+	key := strings.Clone(c.Query("transaction"))
 	s.config.Auth.Lock()
 	defer s.config.Auth.Unlock()
 	entry, ok := s.transactions[key]
-	if !ok || entry.newCookie == "" || !s.config.Now().Before(entry.expires) || accounts.TokenID(c.Cookies(sessionCookie)) != entry.previousSession {
-		return accountError(c, 400, "Password sign-in expired. Return to the game and sign in again")
+	now := s.config.Now()
+	cookie := accounts.TokenID(c.Cookies(sessionCookie))
+	if !ok || entry.previousSession == "" || !now.Before(entry.expires) || (cookie != entry.previousSession && cookie != entry.session) {
+		return accountError(c, 400, "Password sign-in expired. Return to the game and try again")
 	}
-	delete(s.transactions, key)
-	if _, err := s.config.Accounts.Session(entry.session, s.config.Now()); err != nil {
+	if entry.passwordChange != nil {
+		next, token, err := s.config.Accounts.ApplyPasswordChange(*entry.passwordChange, now)
+		if errors.Is(err, accounts.ErrSession) {
+			delete(s.transactions, key)
+			return navigateCallback(c, entry.authorization, "error", "login_required")
+		}
+		if err != nil {
+			return accountError(c, 503, "Unable to change password. Try again")
+		}
+		s.config.RotateSession(entry.previousSession, next)
+		entry.passwordChange = nil
+		entry.session = next.ID
+		entry.newCookie = token
+		s.transactions[key] = entry
+	} else if _, err := s.config.Accounts.Session(entry.session, now); err != nil {
+		delete(s.transactions, key)
 		return navigateCallback(c, entry.authorization, "error", "login_required")
 	}
+
 	setBrowserCookie(c, entry.newCookie)
 	return s.issueCode(c, entry.authorization, entry.session)
 }

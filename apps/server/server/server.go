@@ -104,7 +104,7 @@ func New(config Config) (*Server, error) {
 				AccessTokenLifetime: config.AccessTokenLifetime,
 				Now:                 config.Now,
 				Auth:                &s.authMu,
-				RevokeSession:       s.RevokeSession,
+				RevokeSession:       s.revokeSessionLocked,
 				CleanupAvatars:      s.cleanupAvatars,
 				RotateSession:       s.rotateSession,
 			}, rooms)
@@ -190,6 +190,10 @@ func (s *Server) rotateSession(previous string, next accounts.Session) {
 func (s *Server) RevokeSession(id string) error {
 	s.authMu.Lock()
 	defer s.authMu.Unlock()
+	return s.revokeSessionLocked(id)
+}
+
+func (s *Server) revokeSessionLocked(id string) error {
 	if s.config.Accounts == nil {
 		return accounts.ErrSession
 	}

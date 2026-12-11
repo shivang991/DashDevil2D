@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -344,5 +345,71 @@ func TestAcceptedGameInputSlidesBrowserSession(t *testing.T) {
 	f.advance(accounts.Lifetime - time.Second)
 	if status := renewTestGrant(t, f.server, f.client, origin); status != 200 {
 		t.Fatalf("play did not keep the browser signed in past its old deadline: %d", status)
+	}
+}
+
+func TestPreparedPasswordChangeRequiresTheInitiatingBrowser(t *testing.T) {
+	now, advance := lifecycleClock()
+	s, first := browserFixture(t, now)
+	other := independentClient(first)
+	loginAccount(t, s, first, "Browser_Admin", "browser test password")
+	loginAccount(t, s, other, "Browser_Admin", "browser test password")
+	a := newBrowserAuthorization(origin + "/")
+	prepare := func() string {
+		t.Helper()
+		values := map[string]string{"currentPassword": "browser test password", "password": "new browser test password"}
+		for key, value := range a.values() {
+			values[key] = value[0]
+		}
+		body, err := json.Marshal(values)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, _ := http.NewRequest("POST", s.URL()+"/api/account/password", strings.NewReader(string(body)))
+		req.Header.Set("Origin", origin)
+		req.Header.Set("Authorization", testAuthorization(first))
+		req.Header.Set("Content-Type", "application/json")
+		frontend := &http.Client{Transport: first.Transport, Timeout: first.Timeout}
+		response, err := frontend.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		var result struct{ ContinueURL string }
+		if err := json.NewDecoder(response.Body).Decode(&result); err != nil || response.StatusCode != 200 || result.ContinueURL == "" {
+			t.Fatalf("prepare password change: status=%d decode=%v", response.StatusCode, err)
+		}
+		return s.URL() + result.ContinueURL
+	}
+	interrupted := prepare()
+	advance(2 * time.Minute)
+	expired, _ := navigate(t, first, interrupted)
+	if expired.StatusCode != 400 {
+		t.Fatalf("expired continuation: %d", expired.StatusCode)
+	}
+	for _, browser := range []*http.Client{first, other} {
+		if status := renewTestGrant(t, s, browser, origin); status != 200 {
+			t.Fatalf("interrupted password change revoked a browser: %d", status)
+		}
+	}
+	next := prepare()
+	rejected, _ := navigate(t, other, next)
+	if rejected.StatusCode != 400 {
+		t.Fatalf("different browser continued password change: %d", rejected.StatusCode)
+	}
+	completed, _ := navigate(t, first, next)
+	exchangeCode(t, s, first, a, callbackCode(t, completed, a), origin)
+	if status := renewTestGrant(t, s, other, origin); status != 401 {
+		t.Fatalf("completed password change left other browser signed in: %d", status)
+	}
+	repeated, _ := navigate(t, first, next)
+	exchangeCode(t, s, first, a, callbackCode(t, repeated, a), origin)
+	if status, _, _ := accountRequest(t, s, first, "POST", "/logout", `{}`, origin); status != 200 {
+		t.Fatalf("logout after password change: %d", status)
+	}
+	rejected, _ = navigate(t, first, next)
+	location, err := rejected.Location()
+	if err != nil || location.Query().Get("error") != "login_required" {
+		t.Fatalf("continuation restored a revoked browser: %v, %v", location, err)
 	}
 }

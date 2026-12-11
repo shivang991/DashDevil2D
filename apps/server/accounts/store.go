@@ -168,24 +168,33 @@ func newToken() (string, error) {
 	_, err := rand.Read(raw)
 	return base64.RawURLEncoding.EncodeToString(raw), err
 }
-func (s *Store) Login(username, password string, now time.Time) (Session, string, error) {
-	var user User
-	var hash string
+
+type VerifiedLogin struct {
+	id           int64
+	passwordHash string
+}
+
+func (s *Store) VerifyLogin(username, password string) (VerifiedLogin, error) {
+	var login VerifiedLogin
 	if len(username) > 24 || len(password) > 4096 {
-		return Session{}, "", ErrCredentials
+		return VerifiedLogin{}, ErrCredentials
 	}
-	err := s.db.QueryRow(`SELECT a.id,a.username,a.password_hash,a.admin,a.must_change,COALESCE(p.avatar,'') FROM accounts a LEFT JOIN profiles p ON p.account_id=a.id WHERE a.username=?`, username).Scan(&user.ID, &user.Username, &hash, &user.Admin, &user.MustChangePassword, &user.Avatar)
+	err := s.db.QueryRow(`SELECT id,password_hash FROM accounts WHERE username=?`, username).Scan(&login.id, &login.passwordHash)
 	// Unknown accounts perform the same expensive work as known accounts.
-	matches := passwordMatches(hash, password)
+	matches := passwordMatches(login.passwordHash, password)
 	if err != nil || !matches {
-		return Session{}, "", ErrCredentials
+		return VerifiedLogin{}, ErrCredentials
 	}
+	return login, nil
+}
+
+func (s *Store) StartBrowserSession(login VerifiedLogin, now time.Time) (Session, string, error) {
 	token, err := newToken()
 	if err != nil {
 		return Session{}, "", err
 	}
-	session := Session{User: user, ID: TokenID(token), Expires: time.Unix(now.Add(Lifetime).Unix(), 0)}
-	result, err := s.db.Exec(`INSERT INTO sessions(id,account_id,expires) SELECT ?,id,? FROM accounts WHERE id=? AND password_hash=? AND must_change=?`, session.ID, session.Expires.Unix(), user.ID, hash, user.MustChangePassword)
+	id := TokenID(token)
+	result, err := s.db.Exec(`INSERT INTO sessions(id,account_id,expires) SELECT ?,id,? FROM accounts WHERE id=? AND password_hash=?`, id, now.Add(Lifetime).Unix(), login.id, login.passwordHash)
 	if err != nil {
 		return Session{}, "", err
 	}
@@ -193,23 +202,43 @@ func (s *Store) Login(username, password string, now time.Time) (Session, string
 	if err != nil || n != 1 {
 		return Session{}, "", ErrCredentials
 	}
-	session, err = s.Session(session.ID, now)
+	session, err := s.Session(id, now)
 	return session, token, err
 }
+
+func (s *Store) Login(username, password string, now time.Time) (Session, string, error) {
+	login, err := s.VerifyLogin(username, password)
+	if err != nil {
+		return Session{}, "", err
+	}
+	return s.StartBrowserSession(login, now)
+}
+
 func (s *Store) Authenticate(token string, now time.Time) (Session, error) {
 	if len(token) != 43 {
 		return Session{}, ErrSession
 	}
 	return s.Session(TokenID(token), now)
 }
+
+const sessionColumns = `s.id,a.id,a.username,a.admin,a.must_change,s.expires,COALESCE(p.avatar,'')`
+const sessionAccounts = `sessions s JOIN accounts a ON a.id=s.account_id LEFT JOIN profiles p ON p.account_id=a.id`
+
 func (s *Store) Session(id string, now time.Time) (Session, error) {
+	row := s.db.QueryRow(`SELECT `+sessionColumns+` FROM `+sessionAccounts+` WHERE s.id=? AND s.expires>?`, id, now.Unix())
+	return s.observeSession(row, now)
+}
+
+func (s *Store) observeSession(row *sql.Row, now time.Time) (Session, error) {
 	var result Session
 	var expires int64
-	err := s.db.QueryRow(`SELECT a.id,a.username,a.admin,a.must_change,s.expires,COALESCE(p.avatar,'') FROM sessions s JOIN accounts a ON a.id=s.account_id LEFT JOIN profiles p ON p.account_id=a.id WHERE s.id=? AND s.expires>?`, id, now.Unix()).Scan(&result.User.ID, &result.Username, &result.Admin, &result.MustChangePassword, &expires, &result.Avatar)
-	if err != nil {
+	err := row.Scan(&result.ID, &result.User.ID, &result.Username, &result.Admin, &result.MustChangePassword, &expires, &result.Avatar)
+	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, ErrSession
 	}
-	result.ID = id
+	if err != nil {
+		return Session{}, err
+	}
 	result.Expires = time.Unix(expires, 0)
 	// Observed authenticated requests, never a claim of current online presence.
 	if _, err = s.db.Exec(`UPDATE account_activity SET last_seen_at=MAX(COALESCE(last_seen_at,0),?) WHERE account_id=?`, now.Unix(), result.User.ID); err != nil {
@@ -226,30 +255,40 @@ func (s *Store) RevokeAccount(accountID int64) error {
 	return err
 }
 
-// ChangePassword consumes the old credential and rotates all browser sessions atomically.
-func (s *Store) ChangePassword(id, current, password string, now time.Time) (Session, string, error) {
+type PreparedPasswordChange struct {
+	previous Session
+	oldHash  string
+	newHash  string
+}
+
+// PreparePasswordChange checks and hashes the credential without locking browser mutations.
+func (s *Store) PreparePasswordChange(session Session, current, password string) (PreparedPasswordChange, error) {
 	if err := validatePassword(password); err != nil {
-		return Session{}, "", err
+		return PreparedPasswordChange{}, err
 	}
 	if len(current) > 4096 {
-		return Session{}, "", ErrCredentials
+		return PreparedPasswordChange{}, ErrCredentials
 	}
-	session, err := s.Session(id, now)
-	if err != nil {
-		return Session{}, "", err
-	}
-	var oldHash string
-	if err = s.db.QueryRow(`SELECT password_hash FROM accounts WHERE id=?`, session.User.ID).Scan(&oldHash); err != nil {
-		return Session{}, "", err
+	change := PreparedPasswordChange{previous: session}
+	if err := s.db.QueryRow(`SELECT password_hash FROM accounts WHERE id=?`, session.User.ID).Scan(&change.oldHash); err != nil {
+		return PreparedPasswordChange{}, err
 	}
 	if session.MustChangePassword {
-		if passwordMatches(oldHash, password) {
-			return Session{}, "", errors.New("Choose a different password")
+		if passwordMatches(change.oldHash, password) {
+			return PreparedPasswordChange{}, errors.New("Choose a different password")
 		}
-	} else if !passwordMatches(oldHash, current) {
-		return Session{}, "", errors.New("Current password is incorrect")
+	} else if !passwordMatches(change.oldHash, current) {
+		return PreparedPasswordChange{}, errors.New("Current password is incorrect")
 	}
 	hash, err := passwordHash(password)
+	change.newHash = hash
+	return change, err
+}
+
+// ApplyPasswordChange revalidates the retired credential and live browser session.
+func (s *Store) ApplyPasswordChange(change PreparedPasswordChange, now time.Time) (Session, string, error) {
+	id := change.previous.ID
+	session, err := s.Session(id, now)
 	if err != nil {
 		return Session{}, "", err
 	}
@@ -262,7 +301,7 @@ func (s *Store) ChangePassword(id, current, password string, now time.Time) (Ses
 		return Session{}, "", err
 	}
 	defer tx.Rollback()
-	result, err := tx.Exec(`UPDATE accounts SET password_hash=?,must_change=0 WHERE id=? AND password_hash=? AND EXISTS(SELECT 1 FROM sessions WHERE id=? AND expires>?)`, hash, session.User.ID, oldHash, id, now.Unix())
+	result, err := tx.Exec(`UPDATE accounts SET password_hash=?,must_change=0 WHERE id=? AND password_hash=? AND EXISTS(SELECT 1 FROM sessions WHERE id=? AND expires>?)`, change.newHash, session.User.ID, change.oldHash, id, now.Unix())
 	if err != nil {
 		return Session{}, "", err
 	}

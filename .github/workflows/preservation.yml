@@ -35,6 +35,7 @@ jobs:
         run: |
           pnpm test:rooms --cross-site
           pnpm test:accounts --cross-site
+          node apps/client/scripts/transport.mjs --test --chat --cross-site
           node apps/client/scripts/transport.mjs --test --admin --cross-site
       - run: pnpm test:accounts --same-origin
       - run: pnpm test:bots

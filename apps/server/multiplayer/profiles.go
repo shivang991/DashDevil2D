@@ -74,6 +74,10 @@ func (seat *seat) accountLive(now time.Time) bool {
 func (s *Server) RefreshSession(id string, expires time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.refreshSessionLocked(id, expires)
+}
+
+func (s *Server) refreshSessionLocked(id string, expires time.Time) {
 	for _, r := range s.rooms {
 		for _, seat := range r.seats {
 			if seat != nil && seat.accountSession == id && seat.accountExpires.Before(expires) {

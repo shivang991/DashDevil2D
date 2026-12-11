@@ -266,8 +266,10 @@ func (connection *connection) submitRace(input p.Input) error {
 	accepted, err := r.engine.Submit(connection.identity, input)
 	if accepted && input.Intent == p.InputIntentPress && connection.seat.accountSession != "" && s.config.Accounts != nil {
 		now := s.nowTime()
-		if connection.seat.accountExpires.Unix() < now.Add(accounts.Lifetime).Unix() {
+		expires := now.Add(accounts.Lifetime).Truncate(time.Second)
+		if connection.seat.accountExpires.Before(expires) {
 			s.browserActivity[connection.seat.accountSession] = now
+			s.refreshSessionLocked(connection.seat.accountSession, expires)
 		}
 	}
 	return err

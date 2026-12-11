@@ -103,7 +103,7 @@ Run `pnpm --filter @dashdevil/client exec playwright test navigation.spec.ts` fo
 
 Build from the repository root with `pnpm --filter @dashdevil/client build` and publish `apps/client/dist` to the CDN. Set `VITE_BACKEND_ORIGIN=https://api.example.com` in the frontend build environment. Serve `index.html` on application routes and the callback path. Netlify can use a `/*` rewrite to `/index.html` with status 200.
 
-In `infra/.env`, set `PUBLIC_HOST=api.example.com` for the backend DNS and TLS. Register each approved HTTPS frontend and its exact callback:
+In `infra/.env`, set `PUBLIC_HOST=api.example.com` for the backend DNS and TLS. Set `DASHDEVIL_FRONTENDS` to the approved HTTPS origins and their exact callbacks.
 
 ```dotenv
 DASHDEVIL_FRONTENDS='{"https://play.example.com":"https://play.example.com/","https://game.example.net":"https://game.example.net/callback"}'
@@ -114,7 +114,7 @@ The frontend defaults to its root callback. For the second build in this example
 
 The backend hosts sign-in and restores the browser session on a top-level visit. Its cookie remains on the backend. Each approved frontend exchanges a short-lived callback code for its own bearer credentials, so blocked third-party cookies do not affect play.
 
-Recreate the backend after changing registrations. When `DASHDEVIL_FRONTENDS` is empty, the backend registers the root callback of `FRONTEND_ORIGIN`, which defaults to `https://PUBLIC_HOST`. Set `FRONTEND_ORIGIN` to the approved origin that `infra/up.sh` should probe. Run the public HTTPS and HTTP/3 probe for each additional origin:
+Recreate the backend after changing registrations. When `DASHDEVIL_FRONTENDS` is empty, the backend registers the root callback of `FRONTEND_ORIGIN`, which defaults to `https://PUBLIC_HOST`. Set `FRONTEND_ORIGIN` to the approved origin that `infra/up.sh` should probe. Run the public HTTPS and HTTP/3 probe for each additional origin.
 
 ```sh
 docker compose exec -T server /usr/local/bin/dashdevil-server \

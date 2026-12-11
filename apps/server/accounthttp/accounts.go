@@ -82,6 +82,8 @@ func (s *Server) accountRoutes() {
 		if !s.accountMutation(c) {
 			return accountError(c, 403, "Request rejected")
 		}
+		s.config.Auth.Lock()
+		defer s.config.Auth.Unlock()
 		session, err := s.account(c)
 		if err != nil {
 			return accountError(c, 401, accounts.ErrSession.Error())
@@ -158,8 +160,6 @@ func (s *Server) changePassword(c *fiber.Ctx) error {
 	if !s.accountMutation(c) {
 		return accountError(c, 403, "Request rejected")
 	}
-	s.config.Auth.Lock()
-	defer s.config.Auth.Unlock()
 	session, err := s.account(c)
 	if err != nil {
 		return accountError(c, 401, accounts.ErrSession.Error())
@@ -181,22 +181,22 @@ func (s *Server) changePassword(c *fiber.Ctx) error {
 	if !session.MustChangePassword && !s.allowLogin(c.IP(), session.Username) {
 		return accountError(c, 429, "Too many attempts. Try again in 15 minutes")
 	}
+	change, err := s.config.Accounts.PreparePasswordChange(session, request.CurrentPassword, request.Password)
+	if err != nil {
+		return accountError(c, 400, err.Error())
+	}
+	s.config.Auth.Lock()
+	defer s.config.Auth.Unlock()
 	handoff, err := s.reserveTransaction()
 	if err != nil {
 		return accountError(c, 503, "Sign-in is busy. Try again shortly")
 	}
-	next, token, err := s.config.Accounts.ChangePassword(session.ID, request.CurrentPassword, request.Password, s.config.Now())
-	if err != nil {
-		return accountError(c, 400, err.Error())
-	}
 	s.clearLoginAttempts(session.Username)
-	s.config.RotateSession(session.ID, next)
 	s.transactions[handoff] = browserTransaction{
 		authorization:   request.authorization,
 		expires:         s.config.Now().Add(authorizationLifetime),
-		session:         next.ID,
 		previousSession: session.ID,
-		newCookie:       token,
+		passwordChange:  &change,
 	}
 	return c.JSON(fiber.Map{"continueUrl": "/api/auth/continue?transaction=" + handoff})
 }

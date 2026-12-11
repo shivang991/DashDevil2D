@@ -26,7 +26,7 @@ type Config struct {
 	RotateSession       func(string, accounts.Session)
 	Now                 func() time.Time
 	Auth                *sync.Mutex
-	RevokeSession       func(string) error
+	RevokeSession       func(string) error // caller holds Auth
 	CleanupAvatars      func()
 }
 type Server struct {

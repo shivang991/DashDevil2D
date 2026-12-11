@@ -144,6 +144,33 @@ test("temporary admin changes password, plays with an independent session, then 
   }
 });
 
+test("concurrent first sign-ins share browser logout across both frontends", async ({ page }) => {
+  test.skip(!secondOrigin, "Requires two frontend origins");
+  const second = await page.context().newPage();
+  try {
+    await Promise.all([page.goto("/"), second.goto(secondOrigin!)]);
+    const password = process.env.DASHDEVIL_TEST_ACCOUNT_PASSWORD!;
+    await Promise.all(
+      [page, second].map(async (tab) => {
+        await tab.getByRole("button", { name: "Sign in" }).click();
+        await tab.getByLabel("Username").fill("Test_Driver");
+        await tab.getByLabel("Password", { exact: true }).fill(password);
+      }),
+    );
+    await Promise.all(
+      [page, second].map((tab) => tab.getByRole("button", { name: "Login", exact: true }).click()),
+    );
+    for (const tab of [page, second])
+      await expect(tab.getByRole("button", { name: "Account menu" })).toBeVisible();
+    await second.getByRole("button", { name: "Account menu" }).click();
+    await second.getByRole("menuitem", { name: "Logout", exact: true }).click();
+    for (const tab of [page, second])
+      await expect(tab.getByRole("button", { name: "Sign in" })).toBeVisible();
+  } finally {
+    await second.close();
+  }
+});
+
 test("a restarted browser recovers its restored room tab and opens another frontend", async ({
   baseURL,
 }, info) => {

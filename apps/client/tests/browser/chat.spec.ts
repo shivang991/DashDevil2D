@@ -2,19 +2,40 @@ import { test, expect, type Page } from "@playwright/test";
 import { loginTestAccount } from "./account-helpers";
 
 const backend = process.env.DASHDEVIL_TEST_BACKEND!;
+const accessTokens = new WeakMap<Page, Promise<string>>();
 
-const createAccount = (page: Page, username: string) =>
+function observeBrowserGrant(page: Page) {
+  page.on("response", (response) => {
+    if (
+      response.ok() &&
+      [`${backend}/api/auth/exchange`, `${backend}/api/auth/refresh`].includes(response.url())
+    )
+      accessTokens.set(
+        page,
+        response.json().then(({ accessToken }) => accessToken),
+      );
+  });
+}
+
+async function authenticatedFixture(page: Page) {
+  await expect.poll(() => accessTokens.has(page)).toBe(true);
+  return { server: backend, authorization: `Bearer ${await accessTokens.get(page)}` };
+}
+
+test.beforeEach(({ page }) => observeBrowserGrant(page));
+
+const createAccount = async (page: Page, username: string) =>
   page.evaluate(
-    async ({ username, backend }) => {
-      const response = await fetch(`${backend}/api/account/admin/users`, {
+    async ({ username, server, authorization }) => {
+      const response = await fetch(`${server}/api/account/admin/users`, {
         method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        credentials: "omit",
+        headers: { "Content-Type": "application/json", Authorization: authorization },
         body: JSON.stringify({ username, password: "123456" }),
       });
       return response.json();
     },
-    { username, backend },
+    { username, ...(await authenticatedFixture(page)) },
   );
 
 async function loginDriver(page: Page, username: string) {
@@ -63,6 +84,7 @@ test("persistent DMs, unread, responsive panel and Long Drive visibility", async
   await createAccount(page, "Chat_Reserve");
   const context = await browser.newContext({ baseURL });
   const peer = await context.newPage();
+  observeBrowserGrant(peer);
   try {
     await peer.goto("/");
     await loginDriver(peer, "Chat_Opponent");
@@ -74,15 +96,15 @@ test("persistent DMs, unread, responsive panel and Long Drive visibility", async
     // Empty conversations still refresh identity; no exchanged message is required.
     for (const username of ["Chat_Renamed", "Chat_Opponent"]) {
       await page.evaluate(
-        async ({ id, username, server }) => {
+        async ({ id, username, server, authorization }) => {
           await fetch(`${server}/api/account/admin/users/${id}/profile`, {
             method: "POST",
-            credentials: "include",
-            headers: { "Content-Type": "application/json" },
+            credentials: "omit",
+            headers: { "Content-Type": "application/json", Authorization: authorization },
             body: JSON.stringify({ username }),
           });
         },
-        { id: created.user.id, username, server: backend },
+        { id: created.user.id, username, ...(await authenticatedFixture(page)) },
       );
       await expect(
         page.getByRole("complementary", { name: "Chat" }).getByText(username, { exact: true }),
@@ -226,23 +248,26 @@ test("persistent DMs, unread, responsive panel and Long Drive visibility", async
     await expect(panel).toHaveCount(0);
     await page.getByRole("button", { name: "Resume", exact: true }).click();
     // Delivery continues while every chat surface is hidden.
-    await peer.evaluate(async (server) => {
-      const options = {
-        method: "POST",
-        credentials: "include" as const,
-        headers: { "Content-Type": "application/json" },
-      };
-      const state = await (
-        await fetch(`${server}/api/account/chat/sync`, {
+    await peer.evaluate(
+      async ({ server, authorization }) => {
+        const options = {
+          method: "POST",
+          credentials: "omit" as const,
+          headers: { "Content-Type": "application/json", Authorization: authorization },
+        };
+        const state = await (
+          await fetch(`${server}/api/account/chat/sync`, {
+            ...options,
+            body: JSON.stringify({ activity: "Playing", client: "browser-test" }),
+          })
+        ).json();
+        await fetch(`${server}/api/account/chat/thread/${state.acquaintances[0].id}`, {
           ...options,
-          body: JSON.stringify({ activity: "Playing", client: "browser-test" }),
-        })
-      ).json();
-      await fetch(`${server}/api/account/chat/thread/${state.acquaintances[0].id}`, {
-        ...options,
-        body: JSON.stringify({ text: "Delivered during gameplay", key: "gameplay-message" }),
-      });
-    }, backend);
+          body: JSON.stringify({ text: "Delivered during gameplay", key: "gameplay-message" }),
+        });
+      },
+      await authenticatedFixture(peer),
+    );
     await peer.keyboard.press("Escape");
     await peer.getByRole("button", { name: "Leave", exact: true }).click();
     await peer.getByRole("button", { name: "Confirm leave", exact: true }).click();
@@ -263,24 +288,27 @@ test("persistent DMs, unread, responsive panel and Long Drive visibility", async
     await panel.getByLabel("Message", { exact: true }).press("Enter");
     await expect(panel.getByText("Chat works back in the lobby", { exact: true })).toBeVisible();
 
-    await page.evaluate(async (server) => {
-      const options = {
-        method: "POST",
-        credentials: "include" as const,
-        headers: { "Content-Type": "application/json" },
-      };
-      const state = await (
-        await fetch(`${server}/api/account/chat/sync`, {
-          ...options,
-          body: JSON.stringify({ activity: "Active", client: "rate-test" }),
-        })
-      ).json();
-      for (let i = 0; i < 28; i++)
-        await fetch(`${server}/api/account/chat/thread/${state.acquaintances[0].id}`, {
-          ...options,
-          body: JSON.stringify({ text: "Rate budget", key: `budget-${i}` }),
-        });
-    }, backend);
+    await page.evaluate(
+      async ({ server, authorization }) => {
+        const options = {
+          method: "POST",
+          credentials: "omit" as const,
+          headers: { "Content-Type": "application/json", Authorization: authorization },
+        };
+        const state = await (
+          await fetch(`${server}/api/account/chat/sync`, {
+            ...options,
+            body: JSON.stringify({ activity: "Active", client: "rate-test" }),
+          })
+        ).json();
+        for (let i = 0; i < 28; i++)
+          await fetch(`${server}/api/account/chat/thread/${state.acquaintances[0].id}`, {
+            ...options,
+            body: JSON.stringify({ text: "Rate budget", key: `budget-${i}` }),
+          });
+      },
+      await authenticatedFixture(page),
+    );
     await panel.getByLabel("Message", { exact: true }).fill("Over budget");
     await panel.getByLabel("Message", { exact: true }).press("Enter");
     await expect(panel.getByRole("alert")).toContainText("Too many messages");
