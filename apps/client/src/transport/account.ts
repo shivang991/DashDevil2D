@@ -106,7 +106,7 @@ async function startSignIn(intent: "restore" | "login", menuPath?: SignInTransac
     { signal: AbortSignal.timeout(3000) },
     false,
   ).then(
-    (response) => response.ok,
+    (response) => response.status === 204,
     () => false,
   );
   if (!available) throw new Error("Sign-in unavailable. Try again shortly");
@@ -310,7 +310,7 @@ export const accountAPI = {
   history: (page: number) => request<RaceHistoryPage>(`/api/account/history?page=${page}`),
   current: () => request<Account>("/api/account"),
   login: () => startSignIn("login"),
-  activity: () => (grant ? request<{ ok: boolean }>("/api/auth/activity", {}) : Promise.resolve()),
+  activity: () => (grant ? request<Account>("/api/auth/activity", {}) : Promise.resolve()),
   changeTemporaryPassword: (password: string) => changePassword(password),
   updateProfile: (avatar?: string) => request<Account>("/api/account/profile", { avatar }),
   changePassword: (currentPassword: string, password: string) =>

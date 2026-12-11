@@ -1,20 +1,40 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 const origin = "http://127.0.0.1:4173";
 
-test("multiplayer deep links, mode history, refresh and unknown URLs", async ({ page }) => {
+async function mockBrowserSignIn(page: Page, signedIn: boolean) {
   await page.route("**/__transport-config", (route) => route.fulfill({ json: { server: origin } }));
-  await page.route("**/api/account", (route) =>
+  await page.route("**/api/ping", (route) => route.fulfill({ status: 204 }));
+  await page.route("**/api/auth/authorize?**", (route) => {
+    const authorization = new URL(route.request().url());
+    const callback = new URL(authorization.searchParams.get("callback")!);
+    callback.searchParams.set("state", authorization.searchParams.get("state")!);
+    if (signedIn) callback.searchParams.set("code", "navigation-test-code");
+    else callback.searchParams.set("error", "login_required");
+    return route.fulfill({ status: 303, headers: { location: callback.href } });
+  });
+  const account = {
+    id: 1,
+    username: "Driver",
+    admin: false,
+    mustChangePassword: false,
+    expires: "2099-01-01",
+  };
+  await page.route("**/api/auth/exchange", (route) =>
     route.fulfill({
       json: {
-        id: 1,
-        username: "Driver",
-        admin: false,
-        mustChangePassword: false,
-        expires: "2099-01-01",
+        session: account,
+        accessToken: "navigation-test-access",
+        refreshToken: "navigation-test-refresh",
+        accessExpiresAt: "2099-01-01",
       },
     }),
   );
+  await page.route("**/api/account", (route) => route.fulfill({ json: account }));
+}
+
+test("multiplayer deep links, mode history, refresh and unknown URLs", async ({ page }) => {
+  await mockBrowserSignIn(page, true);
   await page.goto(`${origin}/multiplayer/road-rage`);
   await expect(page.getByTestId("selected-mode")).toHaveText("Road Rage");
   await page.getByRole("button", { name: "Drag Race", exact: true }).click();
@@ -89,12 +109,12 @@ test("browser Back restores the saved sound setting on menu", async ({ page }) =
   await expect(page.getByRole("button", { name: "Mute sound", exact: true })).toBeVisible();
 });
 
-test("unauthenticated multiplayer deep link returns to locked menu", async ({ page }) => {
-  await page.route("**/__transport-config", (route) => route.fulfill({ json: { server: origin } }));
-  await page.route("**/api/account", (route) =>
-    route.fulfill({ status: 401, json: { error: "Session expired" } }),
-  );
+test("an unauthenticated multiplayer deep link retains the requested guest mode", async ({
+  page,
+}) => {
+  await mockBrowserSignIn(page, false);
   await page.goto(`${origin}/multiplayer/road-rage`);
-  await expect(page).toHaveURL(`${origin}/`);
-  await expect(page.getByRole("button", { name: /Drag Race/ })).toBeDisabled();
+  await expect(page.getByTestId("selected-mode")).toHaveText("Road Rage");
+  await expect(page).toHaveURL(`${origin}/multiplayer/road-rage`);
+  await expect(page.getByRole("button", { name: "Login to join devils" })).toBeDisabled();
 });
