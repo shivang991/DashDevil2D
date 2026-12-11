@@ -18,6 +18,8 @@ import (
 )
 
 type Config struct {
+	Frontends                                                                    map[string]string
+	AccessTokenLifetime                                                          time.Duration
 	Accounts                                                                     *accounts.Store // required for product admission; diagnostic is stationary only
 	AdmissionProxy                                                               bool            // TCP admission is reachable only through the private nginx proxy
 	RoomLimit                                                                    int             // zero selects the default 50-room admission limit
@@ -52,6 +54,13 @@ func New(config Config) (*Server, error) {
 	if config.Logger == nil {
 		config.Logger = slog.Default()
 	}
+	frontends, err := transport.FrontendRegistrations(config.Origin, config.Frontends)
+	if err != nil {
+		return nil, err
+	}
+	if config.AccessTokenLifetime < 0 || config.AccessTokenLifetime > 15*time.Minute {
+		return nil, errors.New("access token lifetime must be between 0 and 15 minutes")
+	}
 	s := &Server{config: config, stop: make(chan struct{})}
 	rooms, err := multiplayer.New(multiplayer.Config{
 		Accounts:          config.Accounts,
@@ -74,7 +83,7 @@ func New(config Config) (*Server, error) {
 	s.rooms = rooms
 	network, err := transport.New(transport.Config{
 		Address:             config.Address,
-		Origin:              config.Origin,
+		Frontends:           frontends,
 		Certificate:         config.Certificate,
 		Key:                 config.Key,
 		QUICCertificate:     config.QUICCertificate,
@@ -90,12 +99,14 @@ func New(config Config) (*Server, error) {
 		AdmissionProxy:      config.AdmissionProxy,
 		Routes: func(app *fiber.App) {
 			accounthttp.Register(app, accounthttp.Config{
-				Accounts:       config.Accounts,
-				Origin:         config.Origin,
-				Now:            config.Now,
-				Auth:           &s.authMu,
-				RevokeSession:  s.RevokeSession,
-				CleanupAvatars: s.cleanupAvatars,
+				Accounts:            config.Accounts,
+				Frontends:           frontends,
+				AccessTokenLifetime: config.AccessTokenLifetime,
+				Now:                 config.Now,
+				Auth:                &s.authMu,
+				RevokeSession:       s.RevokeSession,
+				CleanupAvatars:      s.cleanupAvatars,
+				RotateSession:       s.rotateSession,
 			}, rooms)
 		},
 	})
@@ -168,6 +179,14 @@ func (s *Server) authenticateSession(id string) error {
 	}
 	return nil
 }
+
+// The password route holds authMu through durable and in-memory rotation.
+func (s *Server) rotateSession(previous string, next accounts.Session) {
+	s.network.RotateSessionTickets(previous, next.ID)
+	s.rooms.RotateSession(previous, next)
+	s.rooms.RevokeSeats("", next.User.ID, next.ID)
+}
+
 func (s *Server) RevokeSession(id string) error {
 	s.authMu.Lock()
 	defer s.authMu.Unlock()
@@ -220,14 +239,14 @@ func reject(status int, code p.ProtocolErrorCode, detail string) (multiplayer.Ad
 // Transport holds the shared auth mutex through this callback and ticket publication.
 // Keep durable lookup, room admission and invitation acceptance in that same turn.
 // Durable I/O never holds the multiplayer state mutex.
-func (s *Server) admit(request p.AdmissionRequest, mode, cookie, challengeID, source string) (multiplayer.AdmissionResult, error) {
+func (s *Server) admit(request p.AdmissionRequest, mode, authorization, origin, challengeID, source string) (multiplayer.AdmissionResult, error) {
 	var account accounts.Session
 	var chatID int64
 	var challenge accounts.ChatChallenge
 	var err error
 	if !s.config.Diagnostic {
 		guestRequest := challengeID == "" && request.Operation != p.AdmissionOperationJoin
-		if cookie == "" {
+		if authorization == "" {
 			if !guestRequest {
 				return reject(401, p.ProtocolErrorCodeAdmissionRejected, "Sign in to join other players")
 			}
@@ -236,10 +255,7 @@ func (s *Server) admit(request p.AdmissionRequest, mode, cookie, challengeID, so
 		if s.config.Accounts == nil {
 			return reject(401, 2, "Session expired. Please log in again")
 		}
-		account, err = s.config.Accounts.Authenticate(cookie, s.config.Now())
-		if errors.Is(err, accounts.ErrSession) && guestRequest {
-			return s.rooms.AdmitGuest(request, mode, source)
-		}
+		account, err = s.config.Accounts.AuthenticateAccess(accounts.BearerToken(authorization), origin, s.config.Now())
 		if err != nil {
 			return reject(401, 2, "Session expired. Please log in again")
 		}

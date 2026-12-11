@@ -51,7 +51,7 @@ func TestAdmissionSerializesTicketPublicationWithResume(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	listener, client, _ := networkFixture(t, network.Config{Auth: &auth, NowUs: owner.NowUs, Admit: func(request p.AdmissionRequest, mode, cookie, challenge, source string) (multiplayer.AdmissionResult, error) {
+	listener, client, _ := networkFixture(t, network.Config{Auth: &auth, NowUs: owner.NowUs, Admit: func(request p.AdmissionRequest, mode, authorization, origin, challenge, source string) (multiplayer.AdmissionResult, error) {
 		entered <- struct{}{}
 		result, err := owner.Admit(request, mode, accounts.Session{}, 0, multiplayer.Invitation{})
 		if request.Operation == p.AdmissionOperationCreate {
@@ -132,7 +132,7 @@ func TestTicketExpiryRecheckedAfterDurableAuthentication(t *testing.T) {
 		t.Fatal(err)
 	}
 	var auth sync.Mutex
-	listener, client, roots := networkFixture(t, network.Config{Auth: &auth, Now: now, NowUs: owner.NowUs, Admit: func(request p.AdmissionRequest, mode, cookie, challenge, source string) (multiplayer.AdmissionResult, error) {
+	listener, client, roots := networkFixture(t, network.Config{Auth: &auth, Now: now, NowUs: owner.NowUs, Admit: func(request p.AdmissionRequest, mode, authorization, origin, challenge, source string) (multiplayer.AdmissionResult, error) {
 		return owner.Admit(request, mode, account, chatID, multiplayer.Invitation{})
 	}, AuthenticateSession: func(id string) error {
 		// Simulate authentication spanning ticket expiry, while the seat's longer

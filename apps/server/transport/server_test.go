@@ -121,6 +121,7 @@ func admitWithCode(t *testing.T, s *appserver.Server, c *http.Client, request p.
 		t.Fatal(err)
 	}
 	req.Header.Set("Origin", from)
+	req.Header.Set("Authorization", testAuthorization(c))
 	req.Header.Set("Content-Type", "application/octet-stream")
 	response, err := c.Do(req)
 	if err != nil {
@@ -347,7 +348,7 @@ func pairAtReady(t *testing.T, s *appserver.Server, roots *x509.CertPool, a p.Ad
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
-	socket, _, err := (&ws.Dialer{TLSClientConfig: &tls.Config{RootCAs: roots}}).Dial("wss"+strings.TrimPrefix(s.URL(), "https")+"/room?ticket="+base64.RawURLEncoding.EncodeToString(a.RoomTicket), http.Header{"Origin": []string{origin}})
+	socket, _, err := (&ws.Dialer{TLSClientConfig: &tls.Config{RootCAs: roots}}).Dial("wss"+strings.TrimPrefix(s.URL(), "https")+"/room?ticket="+base64.RawURLEncoding.EncodeToString(a.RoomTicket), http.Header{"Origin": []string{a.Origin}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -366,7 +367,7 @@ func pairAtReady(t *testing.T, s *appserver.Server, roots *x509.CertPool, a p.Ad
 		t.Fatal(err)
 	}
 	client := wt.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}}
-	_, session, err := client.Dial(ctx, s.URL()+"/gameplay?ticket="+base64.RawURLEncoding.EncodeToString(a.GameplayTicket), http.Header{"Origin": []string{origin}})
+	_, session, err := client.Dial(ctx, s.URL()+"/gameplay?ticket="+base64.RawURLEncoding.EncodeToString(a.GameplayTicket), http.Header{"Origin": []string{a.Origin}})
 	if err != nil {
 		t.Fatal(err)
 	}

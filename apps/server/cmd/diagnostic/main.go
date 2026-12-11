@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"github.com/shivang991/DashDevil2D/apps/server/accounts"
 	"github.com/shivang991/DashDevil2D/apps/server/operations"
@@ -15,7 +16,7 @@ import (
 
 func main() {
 	var c server.Config
-	var roundConfig, roadRageConfig string
+	var roundConfig, roadRageConfig, frontends string
 	var operatorAddress, publicBackend string
 	var database string
 	var drainTimeout, stopGrace time.Duration
@@ -23,7 +24,9 @@ func main() {
 	flag.BoolVar(&c.AdmissionProxy, "private-admission-proxy", false, "trust the private nginx client IP header for admission rate limiting")
 	flag.IntVar(&c.RoomLimit, "room-limit", 50, "maximum existing rooms, including reservations (1-10000)")
 	flag.StringVar(&c.Address, "address", "127.0.0.1:8443", "TCP and UDP listen address")
-	flag.StringVar(&c.Origin, "origin", "https://127.0.0.1:4173", "exact permitted website origin")
+	flag.StringVar(&c.Origin, "origin", "https://127.0.0.1:4173", "exact permitted website origin when --frontends is unset, or frontend to probe")
+	flag.StringVar(&frontends, "frontends", os.Getenv("DASHDEVIL_FRONTENDS"), "JSON object mapping exact HTTPS frontend origins to callback URLs")
+	flag.DurationVar(&c.AccessTokenLifetime, "access-token-lifetime", 0, "bearer access token lifetime (defaults to five minutes)")
 	flag.StringVar(&c.Certificate, "cert", "", "trusted HTTPS certificate PEM")
 	flag.StringVar(&c.Key, "key", "", "HTTPS private key PEM")
 	flag.StringVar(&c.QUICCertificate, "quic-cert", "", "optional separate development WebTransport certificate PEM")
@@ -43,6 +46,12 @@ func main() {
 	flag.BoolVar(&checkConfig, "check-config", false, "validate maintenance durations without starting listeners")
 	flag.StringVar(&database, "database", ".local/accounts.sqlite", "persistent SQLite accounts and sessions")
 	flag.Parse()
+	if frontends != "" {
+		if err := json.Unmarshal([]byte(frontends), &c.Frontends); err != nil || len(c.Frontends) == 0 {
+			slog.Error("frontends must be a nonempty JSON object mapping HTTPS origins to callbacks")
+			os.Exit(1)
+		}
+	}
 	if drainTimeout < time.Millisecond || drainTimeout%time.Microsecond != 0 {
 		slog.Error("drain timeout must be at least 1ms with whole microsecond precision")
 		os.Exit(1)

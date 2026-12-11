@@ -128,6 +128,7 @@ func TestProfileAvatarAndAdminRenameAreAtomicAndAuthorized(t *testing.T) {
 	if fresh.StatusCode != 200 {
 		t.Fatalf("unmatched etag: %d", fresh.StatusCode)
 	}
+	c = independentClient(c)
 	status, _, _ = accountRequest(t, s, c, "POST", "/login", `{"username":"Case_Admin","password":"a long password with spaces"}`, origin)
 	if status != 401 {
 		t.Fatalf("old login: %d", status)
@@ -264,6 +265,7 @@ func TestProfileSurvivesRestartWithPasswordAndAvatar(t *testing.T) {
 	t.Cleanup(func() { store.Close() })
 	s, reopened, _ := configuredServer(t, appserver.Config{Accounts: store})
 	reopened.Jar = c.Jar
+	browserRestore(t, s, reopened, newBrowserAuthorization(origin+"/"), origin)
 	status, value, _ = accountRequest(t, s, reopened, "GET", "", "", origin)
 	if status != 200 || value["username"] != "Durable_Name" || value["avatar"] != avatar {
 		t.Fatalf("restart: %d %v", status, value)
@@ -302,6 +304,7 @@ func TestProfileConcurrentRenamesCannotDuplicateAccounts(t *testing.T) {
 				return
 			}
 			req.Header.Set("Origin", origin)
+			req.Header.Set("Authorization", testAuthorization(c))
 			req.Header.Set("Content-Type", "application/json")
 			response, err := c.Do(req)
 			if err != nil {

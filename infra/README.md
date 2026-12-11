@@ -99,8 +99,24 @@ Long Drive reload starts a fresh run. Multiplayer reload attempts same-tab seat 
 
 Run `pnpm --filter @dashdevil/client exec playwright test navigation.spec.ts` for development routing, or build then prefix that command with `DASHDEVIL_PREVIEW_TESTS=1` for production assets. Run `pnpm test:rooms` for authenticated recovery and leave coverage.
 
-### Separate Netlify frontend
+### Static frontend hosting
 
-Use sibling HTTPS domains so the backend’s host-only SameSite=Strict session cookie works. For example, assign Netlify the custom domain `play.example.com`. At the repository root, build with `pnpm --filter @dashdevil/client build` and publish `apps/client/dist`. Set `VITE_BACKEND_ORIGIN=https://api.example.com` in the frontend build environment and rebuild after changes. Configure a Netlify SPA fallback from `/*` to `/index.html` (status 200) for direct room links.
+Build from the repository root with `pnpm --filter @dashdevil/client build` and publish `apps/client/dist` to the CDN. Set `VITE_BACKEND_ORIGIN=https://api.example.com` in the frontend build environment. Serve `index.html` on application routes and the callback path. Netlify can use a `/*` rewrite to `/index.html` with status 200.
 
-In `infra/.env`, set `PUBLIC_HOST=api.example.com` for DNS and TLS and `FRONTEND_ORIGIN=https://play.example.com` for browser access. Recreate the backend after changing the trusted origin. Publish TCP and UDP 443 on the backend. The public probe loads the frontend, sends admission to the backend with the frontend Origin header, then checks HTTP/3 on the backend.
+In `infra/.env`, set `PUBLIC_HOST=api.example.com` for the backend DNS and TLS. Register each approved HTTPS frontend and its exact callback:
+
+```dotenv
+DASHDEVIL_FRONTENDS='{"https://play.example.com":"https://play.example.com/","https://game.example.net":"https://game.example.net/callback"}'
+FRONTEND_ORIGIN=https://play.example.com
+```
+
+The frontend defaults to its root callback. For the second build in this example, also set `VITE_AUTH_CALLBACK_URL=https://game.example.net/callback`. The listed sites can use unrelated domains. Each sends HTTPS and WebSocket traffic directly to the backend and opens its WebTransport connection over HTTP/3. The backend must publish TCP and UDP 443.
+
+The backend hosts sign-in and restores the browser session on a top-level visit. Its cookie remains on the backend. Each approved frontend exchanges a short-lived callback code for its own bearer credentials, so blocked third-party cookies do not affect play.
+
+Recreate the backend after changing registrations. When `DASHDEVIL_FRONTENDS` is empty, the backend registers the root callback of `FRONTEND_ORIGIN`, which defaults to `https://PUBLIC_HOST`. Set `FRONTEND_ORIGIN` to the approved origin that `infra/up.sh` should probe. Run the public HTTPS and HTTP/3 probe for each additional origin:
+
+```sh
+docker compose exec -T server /usr/local/bin/dashdevil-server \
+  --check-public --public-backend https://api.example.com --origin https://game.example.net
+```

@@ -84,7 +84,7 @@ A player's explicit agreement to play the room's selected mode. A mode change cl
 A persistent username/password identity. Usernames preserve capitalization and are unique case-insensitively. An account may have any number of simultaneous sessions and multiplayer seats.
 
 **Account session**:
-A server-validated login with a 30-day lifetime. Each multiplayer seat belongs to exactly one account session. Revoking a session removes all its seats, tickets and reconnect credentials while other sessions remain usable.
+A browser login shared by its tabs on every approved frontend. It expires after 30 days of inactivity. Each multiplayer seat and each tab’s grant belongs to one account session. Revocation removes its grants, seats, tickets and reconnect credentials while other browsers stay signed in.
 
 **Temporary password**:
 An operator-provided initial credential that must be replaced before normal account features or multiplayer become available.

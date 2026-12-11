@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/quic-go/quic-go/http3"
@@ -139,8 +140,8 @@ func Public(ctx context.Context, backend, origin string, tlsConfig *tls.Config) 
 	if err != nil || response.StatusCode != 409 || !ok || problem.Code != 1 || problem.ExpectedVersion != p.ProtocolVersion {
 		return errors.New("public binary admission/version probe failed")
 	}
-	if response.Header.Get("Access-Control-Allow-Origin") != origin || response.Header.Get("Access-Control-Allow-Credentials") != "true" {
-		return errors.New("public admission credentialed CORS probe failed")
+	if response.Header.Get("Access-Control-Allow-Origin") != origin || !strings.Contains(response.Header.Get("Access-Control-Allow-Headers"), "Authorization") {
+		return errors.New("public admission bearer CORS probe failed")
 	}
 	request, _ = http.NewRequestWithContext(ctx, "POST", backend+"/admission", bytes.NewReader(wire))
 	request.Header.Set("Origin", "null")

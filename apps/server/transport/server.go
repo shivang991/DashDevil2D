@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -26,10 +27,11 @@ import (
 const frameLimit = p.DefaultFrameBytes
 
 type Config struct {
+	Frontends           map[string]string
 	AdmissionProxy      bool
 	Auth                *sync.Mutex
 	AuthenticateSession func(string) error
-	Admit               func(p.AdmissionRequest, string, string, string, string) (multiplayer.AdmissionResult, error)
+	Admit               func(p.AdmissionRequest, string, string, string, string, string) (multiplayer.AdmissionResult, error)
 	Routes              func(*fiber.App)
 	NowUs               func() uint64
 
@@ -59,10 +61,11 @@ type ticket struct {
 }
 
 func New(config Config) (*Server, error) {
-	u, err := url.Parse(config.Origin)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
-		return nil, errors.New("one explicit HTTPS website origin is required")
+	frontends, err := FrontendRegistrations(config.Origin, config.Frontends)
+	if err != nil {
+		return nil, err
 	}
+	config.Frontends = frontends
 	if config.Address == "" {
 		config.Address = ":443"
 	}
@@ -111,17 +114,18 @@ func (s *Server) Start() error {
 		c.Set("Cache-Control", "no-store")
 		c.Set("Referrer-Policy", "no-referrer")
 		from := c.Get("Origin")
-		if from != "" && from != s.config.Origin {
-			if strings.HasPrefix(c.Path(), "/api/account") {
+		approved := s.allowsOrigin(from)
+		backendLogin := c.Path() == "/api/auth/login" && from == "https://"+c.Get("Host")
+		if from != "" && !approved && !backendLogin {
+			if strings.HasPrefix(c.Path(), "/api/account") || strings.HasPrefix(c.Path(), "/api/auth/") {
 				return c.Status(403).JSON(fiber.Map{"error": "Request rejected"})
 			}
 			return s.failure(c, 403, p.ProtocolErrorCodeAdmissionRejected, "Admission rejected")
 		}
-		if from == s.config.Origin {
-			c.Set("Access-Control-Allow-Credentials", "true")
-			c.Set("Access-Control-Allow-Origin", s.config.Origin)
-			c.Set("Vary", "Origin")
-			c.Set("Access-Control-Allow-Headers", "Content-Type")
+		c.Vary("Origin")
+		if approved {
+			c.Set("Access-Control-Allow-Origin", from)
+			c.Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 			c.Set("Access-Control-Expose-Headers", "X-Room-Code")
 			c.Set("Access-Control-Allow-Methods", "POST, GET, OPTIONS")
 		}
@@ -138,7 +142,7 @@ func (s *Server) Start() error {
 	})
 	s.app.Post("/admission", s.admission)
 	s.app.Get("/room", func(c *fiber.Ctx) error {
-		if c.Get("Origin") != s.config.Origin || !websocket.IsWebSocketUpgrade(c) {
+		if !s.allowsOrigin(c.Get("Origin")) || !websocket.IsWebSocketUpgrade(c) {
 			return s.failure(c, 403, p.ProtocolErrorCodeAdmissionRejected, "Admission rejected")
 		}
 		pair, err := s.consume(c.Query("ticket"), "room", c.Get("Origin"))
@@ -147,12 +151,13 @@ func (s *Server) Start() error {
 		}
 		c.Locals("pair", pair)
 		return c.Next()
-	}, websocket.New(s.roomSocket, websocket.Config{Origins: []string{s.config.Origin}, ReadBufferSize: 4096, WriteBufferSize: 4096}))
+	}, websocket.New(s.roomSocket, websocket.Config{ReadBufferSize: 4096, WriteBufferSize: 4096}))
 	if s.config.StaticDirectory != "" {
 		s.app.Static("/", s.config.StaticDirectory)
+		s.app.Get("*", s.frontendRoute)
 	}
 	mux := http.NewServeMux()
-	s.webtransport = &wt.Server{Config: &wt.Config{MaxIncomingStreams: 1, MaxIncomingUniStreams: 1, MaxIncomingData: 262144}, H3: &http3.Server{TLSConfig: &tls.Config{Certificates: []tls.Certificate{quicCert}, MinVersion: tls.VersionTLS13, NextProtos: []string{http3.NextProtoH3}}, Handler: mux, QUICConfig: &quic.Config{EnableDatagrams: true, EnableStreamResetPartialDelivery: true, MaxIncomingStreams: 8, MaxIncomingUniStreams: 8, MaxIdleTimeout: 10 * time.Second, InitialStreamReceiveWindow: 65536, MaxStreamReceiveWindow: 65536, InitialConnectionReceiveWindow: 262144, MaxConnectionReceiveWindow: 262144}}, CheckOrigin: func(r *http.Request) bool { return r.Header.Get("Origin") == s.config.Origin }}
+	s.webtransport = &wt.Server{Config: &wt.Config{MaxIncomingStreams: 1, MaxIncomingUniStreams: 1, MaxIncomingData: 262144}, H3: &http3.Server{TLSConfig: &tls.Config{Certificates: []tls.Certificate{quicCert}, MinVersion: tls.VersionTLS13, NextProtos: []string{http3.NextProtoH3}}, Handler: mux, QUICConfig: &quic.Config{EnableDatagrams: true, EnableStreamResetPartialDelivery: true, MaxIncomingStreams: 8, MaxIncomingUniStreams: 8, MaxIdleTimeout: 10 * time.Second, InitialStreamReceiveWindow: 65536, MaxStreamReceiveWindow: 65536, InitialConnectionReceiveWindow: 262144, MaxConnectionReceiveWindow: 262144}}, CheckOrigin: func(r *http.Request) bool { return s.allowsOrigin(r.Header.Get("Origin")) }}
 	mux.HandleFunc("/gameplay", s.gameplay)
 	go func() {
 		err := s.app.Listener(tls.NewListener(s.tcp, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}))
@@ -211,7 +216,8 @@ func (s *Server) failure(c *fiber.Ctx, status int, code p.ProtocolErrorCode, det
 func randomBytes() ([]byte, error) { b := make([]byte, 32); _, err := rand.Read(b); return b, err }
 func token(b []byte) string        { return base64.RawURLEncoding.EncodeToString(b) }
 func (s *Server) admission(c *fiber.Ctx) error {
-	if c.Get("Origin") != s.config.Origin {
+	origin := strings.Clone(c.Get("Origin"))
+	if !s.allowsOrigin(origin) {
 		return s.failure(c, 403, p.ProtocolErrorCodeAdmissionRejected, "Admission rejected")
 	}
 	message, err := p.DecodeMessage(c.Body(), frameLimit)
@@ -243,7 +249,7 @@ func (s *Server) admission(c *fiber.Ctx) error {
 			source = forwarded
 		}
 	}
-	result, err := s.config.Admit(request, c.Query("mode"), c.Cookies("__Host-dashdevil-session"), c.Query("challenge"), source.String())
+	result, err := s.config.Admit(request, c.Query("mode"), c.Get("Authorization"), origin, c.Query("challenge"), source.String())
 	if err != nil {
 		var rejection *multiplayer.AdmissionError
 		if errors.As(err, &rejection) {
@@ -258,10 +264,10 @@ func (s *Server) admission(c *fiber.Ctx) error {
 		}
 	}
 	expires := s.config.Now().Add(30 * time.Second)
-	s.tickets[token(roomTicket)] = ticket{result.Handle, result.Session, "room", s.config.Origin, expires}
-	s.tickets[token(gameplayTicket)] = ticket{result.Handle, result.Session, "gameplay", s.config.Origin, expires}
+	s.tickets[token(roomTicket)] = ticket{result.Handle, result.Session, "room", origin, expires}
+	s.tickets[token(gameplayTicket)] = ticket{result.Handle, result.Session, "gameplay", origin, expires}
 	s.mu.Unlock()
-	response := p.Admission{Version: p.ProtocolVersion, Identity: result.Identity, Credential: result.Credential, RoomTicket: roomTicket, GameplayTicket: gameplayTicket, ExpiresUs: s.nowUs() + 30000000, Origin: s.config.Origin}
+	response := p.Admission{Version: p.ProtocolVersion, Identity: result.Identity, Credential: result.Credential, RoomTicket: roomTicket, GameplayTicket: gameplayTicket, ExpiresUs: s.nowUs() + 30000000, Origin: origin}
 	wire, err := p.EncodeMessage(response, frameLimit)
 	if err != nil {
 		return s.failure(c, 500, 2, "Unable to connect")
@@ -299,6 +305,18 @@ func (s *Server) consume(key, channel, origin string) (*pair, error) {
 	return c, nil
 }
 
+// RotateSessionTickets is ordered with publication and consumption by authMu.
+func (s *Server) RotateSessionTickets(previous, next string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for key, ticket := range s.tickets {
+		if ticket.session == previous {
+			ticket.session = next
+			s.tickets[key] = ticket
+		}
+	}
+}
+
 func (s *Server) expireTickets() {
 	defer close(s.ticketDone)
 	ticker := time.NewTicker(time.Second)
@@ -317,4 +335,18 @@ func (s *Server) expireTickets() {
 			s.mu.Unlock()
 		}
 	}
+}
+
+func (s *Server) frontendRoute(c *fiber.Ctx) error {
+	switch c.Path() {
+	case "/", "/login", "/admin", "/long-drive", "/multiplayer/drag-race", "/multiplayer/road-rage":
+		return c.SendFile(filepath.Join(s.config.StaticDirectory, "index.html"))
+	}
+	if callback := s.config.Frontends["https://"+c.Get("Host")]; callback != "" {
+		target, _ := url.Parse(callback)
+		if target.Path == c.Path() {
+			return c.SendFile(filepath.Join(s.config.StaticDirectory, "index.html"))
+		}
+	}
+	return c.SendStatus(fiber.StatusNotFound)
 }

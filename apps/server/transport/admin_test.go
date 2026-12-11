@@ -284,6 +284,7 @@ func TestAdminMetadataAndProfileSurviveRestart(t *testing.T) {
 	defer store.Close()
 	s, client, _ := configuredServer(t, appserver.Config{Accounts: store})
 	client.Jar = c.Jar
+	browserRestore(t, s, client, newBrowserAuthorization(origin+"/"), origin)
 	status, after, _ := accountRequest(t, s, client, "GET", "/admin/users", "", origin)
 	if status != 200 {
 		t.Fatalf("restart: %d", status)

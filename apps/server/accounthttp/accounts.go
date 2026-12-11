@@ -78,17 +78,18 @@ func (s *Server) accountRoutes() {
 		}
 		return c.Send(data)
 	})
-	s.app.Post("/api/account/login", s.login)
 	s.app.Post("/api/account/logout", func(c *fiber.Ctx) error {
 		if !s.accountMutation(c) {
 			return accountError(c, 403, "Request rejected")
 		}
-		id := accounts.TokenID(c.Cookies(sessionCookie))
-		err := s.config.RevokeSession(id)
+		session, err := s.account(c)
+		if err != nil {
+			return accountError(c, 401, accounts.ErrSession.Error())
+		}
+		err = s.config.RevokeSession(session.ID)
 		if err != nil {
 			return accountError(c, 503, "Unable to log out. Try again")
 		}
-		c.Cookie(&fiber.Cookie{Name: sessionCookie, Value: "", Path: "/", Secure: true, HTTPOnly: true, SameSite: "Strict", MaxAge: -1, Expires: time.Unix(1, 0)})
 		return c.JSON(fiber.Map{"ok": true})
 	})
 	s.app.Post("/api/account/password", s.changePassword)
@@ -100,14 +101,20 @@ func (s *Server) account(c *fiber.Ctx) (accounts.Session, error) {
 	if s.config.Accounts == nil {
 		return accounts.Session{}, accounts.ErrSession
 	}
-	return s.config.Accounts.Authenticate(c.Cookies(sessionCookie), s.config.Now())
+	return s.config.Accounts.AuthenticateAccess(accounts.BearerToken(c.Get("Authorization")), s.requestOrigin(c), s.config.Now())
+}
+func (s *Server) requestOrigin(c *fiber.Ctx) string {
+	if from := c.Get("Origin"); from != "" {
+		return from
+	}
+	// Same-origin GET requests omit Origin. Their target is the registered frontend.
+	if c.Method() == fiber.MethodGet {
+		return "https://" + c.Get("Host")
+	}
+	return ""
 }
 func (s *Server) accountMutation(c *fiber.Ctx) bool {
-	return c.Get("Origin") == s.config.Origin && strings.Split(c.Get("Content-Type"), ";")[0] == "application/json"
-}
-func setSession(c *fiber.Ctx, session accounts.Session, token string) error {
-	c.Cookie(&fiber.Cookie{Name: sessionCookie, Value: token, Path: "/", Secure: true, HTTPOnly: true, SameSite: "Strict", MaxAge: int(accounts.Lifetime.Seconds()), Expires: session.Expires})
-	return c.JSON(session)
+	return s.config.Frontends[s.requestOrigin(c)] != "" && strings.Split(c.Get("Content-Type"), ";")[0] == "application/json"
 }
 func (s *Server) allowLogin(ip, username string) bool {
 	a := &s.accountAdmission
@@ -142,39 +149,10 @@ func (s *Server) allowLogin(ip, username string) bool {
 	}
 	return true
 }
-func (s *Server) login(c *fiber.Ctx) error {
-	if !s.accountMutation(c) {
-		return accountError(c, 403, "Request rejected")
-	}
-	if s.config.Accounts == nil {
-		return accountError(c, 503, "Accounts unavailable")
-	}
-	var request struct {
-		Username string `json:"username"`
-		Password string `json:"password"`
-	}
-	if len(c.Body()) > 8192 || json.Unmarshal(c.Body(), &request) != nil {
-		return accountError(c, 400, "Enter a username and password")
-	}
-	if !s.allowLogin(c.IP(), request.Username) {
-		c.Set("Retry-After", "900")
-		return accountError(c, 429, "Too many login attempts. Try again in 15 minutes")
-	}
-	select {
-	case s.accountAdmission.hashing <- struct{}{}:
-		defer func() { <-s.accountAdmission.hashing }()
-	default:
-		return accountError(c, 429, "Login busy. Try again shortly")
-	}
-	session, token, err := s.config.Accounts.Login(request.Username, request.Password, s.config.Now())
-	if err != nil {
-		return accountError(c, 401, accounts.ErrCredentials.Error())
-	}
+func (s *Server) clearLoginAttempts(username string) {
 	s.accountAdmission.mu.Lock()
-	delete(s.accountAdmission.attempts, "user:"+strings.ToLower(request.Username))
+	delete(s.accountAdmission.attempts, "user:"+strings.ToLower(username))
 	s.accountAdmission.mu.Unlock()
-	// Logging in again creates an independent session; it never takes over other devices.
-	return setSession(c, session, token)
 }
 func (s *Server) changePassword(c *fiber.Ctx) error {
 	if !s.accountMutation(c) {
@@ -189,8 +167,9 @@ func (s *Server) changePassword(c *fiber.Ctx) error {
 	var request struct {
 		Password        string `json:"password"`
 		CurrentPassword string `json:"currentPassword"`
+		authorization
 	}
-	if len(c.Body()) > 16384 || json.Unmarshal(c.Body(), &request) != nil {
+	if len(c.Body()) > 16384 || json.Unmarshal(c.Body(), &request) != nil || !s.validAuthorization(request.authorization) || request.Callback != s.config.Frontends[s.requestOrigin(c)] {
 		return accountError(c, 400, "Enter a new password")
 	}
 	select {
@@ -199,23 +178,27 @@ func (s *Server) changePassword(c *fiber.Ctx) error {
 	default:
 		return accountError(c, 429, "Password change busy. Try again shortly")
 	}
-	if !session.MustChangePassword {
-		if !s.allowLogin(c.IP(), session.Username) {
-			return accountError(c, 429, "Too many attempts. Try again in 15 minutes")
-		}
-		next, err := s.config.Accounts.ChangePassword(session.ID, request.CurrentPassword, request.Password, s.config.Now())
-		if err != nil {
-			return accountError(c, 400, err.Error())
-		}
-		s.multiplayer.RevokeSeats("", session.User.ID, session.ID)
-		return c.JSON(next)
+	if !session.MustChangePassword && !s.allowLogin(c.IP(), session.Username) {
+		return accountError(c, 429, "Too many attempts. Try again in 15 minutes")
 	}
-	next, token, err := s.config.Accounts.ChangeTemporaryPassword(session.ID, request.Password, s.config.Now())
+	handoff, err := s.reserveTransaction()
+	if err != nil {
+		return accountError(c, 503, "Sign-in is busy. Try again shortly")
+	}
+	next, token, err := s.config.Accounts.ChangePassword(session.ID, request.CurrentPassword, request.Password, s.config.Now())
 	if err != nil {
 		return accountError(c, 400, err.Error())
 	}
-	s.multiplayer.RevokeSeats("", session.User.ID, "")
-	return setSession(c, next, token)
+	s.clearLoginAttempts(session.Username)
+	s.config.RotateSession(session.ID, next)
+	s.transactions[handoff] = browserTransaction{
+		authorization:   request.authorization,
+		expires:         s.config.Now().Add(authorizationLifetime),
+		session:         next.ID,
+		previousSession: session.ID,
+		newCookie:       token,
+	}
+	return c.JSON(fiber.Map{"continueUrl": "/api/auth/continue?transaction=" + handoff})
 }
 
 func (s *Server) updateProfile(c *fiber.Ctx) error {

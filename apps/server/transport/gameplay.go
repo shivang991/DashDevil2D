@@ -145,7 +145,7 @@ func readFrame(r io.Reader, limits ...int) (any, error) {
 }
 func (s *Server) gameplay(w http.ResponseWriter, r *http.Request) {
 	// The HTTP/3 Origin check happens before ticket consumption as well as upgrade.
-	if r.Header.Get("Origin") != s.config.Origin {
+	if !s.allowsOrigin(r.Header.Get("Origin")) {
 		http.Error(w, "Admission rejected", 403)
 		return
 	}

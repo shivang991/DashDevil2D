@@ -42,6 +42,8 @@ type Server struct {
 	historyFailed   bool
 	historyDone     chan struct{}
 	avatarCleanup   chan struct{}
+	browserActivity map[string]time.Time
+	activityDone    chan struct{}
 	draining        bool
 	drainComplete   bool
 	drainDeadline   time.Time
@@ -150,7 +152,7 @@ func New(config Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Server{chatRun: rand.Text(), historyPrefix: token(prefix), avatarCleanup: make(chan struct{}, 1), config: config, rooms: map[string]*room{}, credentials: map[string]*seat{}, start: config.Now(), stop: make(chan struct{})}, nil
+	return &Server{chatRun: rand.Text(), historyPrefix: token(prefix), avatarCleanup: make(chan struct{}, 1), browserActivity: map[string]time.Time{}, config: config, rooms: map[string]*room{}, credentials: map[string]*seat{}, start: config.Now(), stop: make(chan struct{})}, nil
 }
 func (s *Server) nowUs() uint64 { return uint64(max(0, s.config.Now().Sub(s.start).Microseconds())) }
 

@@ -153,6 +153,7 @@ func acceptChallenge(t *testing.T, s *appserver.Server, c *http.Client, id int64
 		t.Fatal(err)
 	}
 	req.Header.Set("Origin", origin)
+	req.Header.Set("Authorization", testAuthorization(c))
 	res, err := c.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -206,6 +207,11 @@ func TestChallengeAdmissionEligibility(t *testing.T) {
 					t.Fatalf("before expiry: %d %v", status, body)
 				}
 				advance(time.Millisecond)
+				for _, browser := range []*http.Client{host, peer} {
+					if status := renewTestGrant(t, s, browser, origin); status != 200 {
+						t.Fatalf("renew throughout challenge lifetime: %d", status)
+					}
+				}
 				expected = "Expired"
 			case "full":
 				admit(t, s, host, p.AdmissionRequest{Operation: p.AdmissionOperationJoin, Version: p.ProtocolVersion, Code: code}, origin)

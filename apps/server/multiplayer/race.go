@@ -5,6 +5,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/shivang991/DashDevil2D/apps/server/accounts"
 	p "github.com/shivang991/DashDevil2D/apps/server/protocol"
 	"github.com/shivang991/DashDevil2D/apps/server/simulation"
 )
@@ -262,7 +263,13 @@ func (connection *connection) submitRace(input p.Input) error {
 		return fmt.Errorf("input disposition backlog")
 	}
 	r.inputs[connection.identity.Seat][input.Sequence] = input
-	_, err := r.engine.Submit(connection.identity, input)
+	accepted, err := r.engine.Submit(connection.identity, input)
+	if accepted && input.Intent == p.InputIntentPress && connection.seat.accountSession != "" && s.config.Accounts != nil {
+		now := s.nowTime()
+		if connection.seat.accountExpires.Unix() < now.Add(accounts.Lifetime).Unix() {
+			s.browserActivity[connection.seat.accountSession] = now
+		}
+	}
 	return err
 }
 

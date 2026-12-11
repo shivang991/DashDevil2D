@@ -1,4 +1,4 @@
-// Package accounts owns durable credentials and opaque, fixed-lifetime sessions.
+// Package accounts owns durable credentials and opaque browser sessions.
 package accounts
 
 import (
@@ -34,7 +34,7 @@ type User struct {
 }
 type Session struct {
 	User
-	ID      string    `json:"-"` // SHA-256 digest of bearer token; safe internal binding
+	ID      string    `json:"-"` // SHA-256 digest of the browser cookie; safe internal binding
 	Expires time.Time `json:"expires"`
 }
 type Store struct{ db *sql.DB }
@@ -78,7 +78,7 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	if _, err = db.Exec(historySchema); err != nil {
+	if _, err = db.Exec(historySchema + grantSchema); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -226,25 +226,28 @@ func (s *Store) RevokeAccount(accountID int64) error {
 	return err
 }
 
-// ChangeTemporaryPassword atomically consumes the temporary credential, revokes
-// existing sessions and returns a new normal session. It cannot edit normal users.
-func (s *Store) ChangeTemporaryPassword(id, password string, now time.Time) (Session, string, error) {
+// ChangePassword consumes the old credential and rotates all browser sessions atomically.
+func (s *Store) ChangePassword(id, current, password string, now time.Time) (Session, string, error) {
 	if err := validatePassword(password); err != nil {
 		return Session{}, "", err
+	}
+	if len(current) > 4096 {
+		return Session{}, "", ErrCredentials
 	}
 	session, err := s.Session(id, now)
 	if err != nil {
 		return Session{}, "", err
 	}
-	if !session.MustChangePassword {
-		return Session{}, "", errors.New("Password change is not required")
-	}
 	var oldHash string
 	if err = s.db.QueryRow(`SELECT password_hash FROM accounts WHERE id=?`, session.User.ID).Scan(&oldHash); err != nil {
 		return Session{}, "", err
 	}
-	if passwordMatches(oldHash, password) {
-		return Session{}, "", errors.New("Choose a different password")
+	if session.MustChangePassword {
+		if passwordMatches(oldHash, password) {
+			return Session{}, "", errors.New("Choose a different password")
+		}
+	} else if !passwordMatches(oldHash, current) {
+		return Session{}, "", errors.New("Current password is incorrect")
 	}
 	hash, err := passwordHash(password)
 	if err != nil {
@@ -259,7 +262,7 @@ func (s *Store) ChangeTemporaryPassword(id, password string, now time.Time) (Ses
 		return Session{}, "", err
 	}
 	defer tx.Rollback()
-	result, err := tx.Exec(`UPDATE accounts SET password_hash=?,must_change=0 WHERE id=? AND must_change=1 AND password_hash=? AND EXISTS(SELECT 1 FROM sessions WHERE id=? AND expires>?)`, hash, session.User.ID, oldHash, id, now.Unix())
+	result, err := tx.Exec(`UPDATE accounts SET password_hash=?,must_change=0 WHERE id=? AND password_hash=? AND EXISTS(SELECT 1 FROM sessions WHERE id=? AND expires>?)`, hash, session.User.ID, oldHash, id, now.Unix())
 	if err != nil {
 		return Session{}, "", err
 	}
@@ -267,13 +270,19 @@ func (s *Store) ChangeTemporaryPassword(id, password string, now time.Time) (Ses
 	if n != 1 {
 		return Session{}, "", ErrSession
 	}
-	if _, err = tx.Exec(`DELETE FROM sessions WHERE account_id=?`, session.User.ID); err != nil {
-		return Session{}, "", err
-	}
 	session.ID = TokenID(token)
 	session.MustChangePassword = false
 	session.Expires = time.Unix(now.Add(Lifetime).Unix(), 0)
 	if _, err = tx.Exec(`INSERT INTO sessions(id,account_id,expires) VALUES(?,?,?)`, session.ID, session.User.ID, session.Expires.Unix()); err != nil {
+		return Session{}, "", err
+	}
+	if _, err = tx.Exec(`UPDATE browser_grants SET session=? WHERE session=?`, session.ID, id); err != nil {
+		return Session{}, "", err
+	}
+	if _, err = tx.Exec(`UPDATE chat_presence SET session=? WHERE session=?`, session.ID, id); err != nil {
+		return Session{}, "", err
+	}
+	if _, err = tx.Exec(`DELETE FROM sessions WHERE account_id=? AND id<>?`, session.User.ID, session.ID); err != nil {
 		return Session{}, "", err
 	}
 	return session, token, tx.Commit()

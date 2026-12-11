@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/cookiejar"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -20,11 +21,42 @@ import (
 
 func accountRequest(t *testing.T, s *appserver.Server, c *http.Client, method, path, body, from string) (int, map[string]any, *http.Response) {
 	t.Helper()
+	a := newBrowserAuthorization(from + "/")
+	if path == "/login" {
+		var credentials map[string]string
+		if err := json.Unmarshal([]byte(body), &credentials); err != nil {
+			t.Fatal(err)
+		}
+		response, page := submitSignIn(t, s, c, a, credentials["username"], credentials["password"])
+		if response.StatusCode != http.StatusFound {
+			if strings.Contains(page, "Invalid username or password") {
+				return response.StatusCode, map[string]any{"error": "Invalid username or password"}, response
+			}
+			return response.StatusCode, nil, response
+		}
+		value := exchangeCode(t, s, c, a, callbackCode(t, response, a), from)
+		return http.StatusOK, value, response
+	}
+	if path == "/password" {
+		var fields map[string]string
+		if err := json.Unmarshal([]byte(body), &fields); err != nil {
+			t.Fatal(err)
+		}
+		for key, list := range a.values() {
+			fields[key] = list[0]
+		}
+		wire, err := json.Marshal(fields)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body = string(wire)
+	}
 	req, err := http.NewRequest(method, s.URL()+"/api/account"+path, strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
 	req.Header.Set("Origin", from)
+	req.Header.Set("Authorization", testAuthorization(c))
 	req.Header.Set("Content-Type", "application/json")
 	res, err := c.Do(req)
 	if err != nil {
@@ -34,6 +66,15 @@ func accountRequest(t *testing.T, s *appserver.Server, c *http.Client, method, p
 	var value map[string]any
 	if err := json.NewDecoder(res.Body).Decode(&value); err != nil {
 		t.Fatal(err)
+	}
+	if path == "/password" && res.StatusCode == http.StatusOK {
+		backend, _ := url.Parse(s.URL())
+		continuation, err := backend.Parse(value["continueUrl"].(string))
+		if err != nil {
+			t.Fatal(err)
+		}
+		response, _ := navigate(t, c, continuation.String())
+		value = exchangeCode(t, s, c, a, callbackCode(t, response, a), from)
 	}
 	return res.StatusCode, value, res
 }
@@ -54,7 +95,7 @@ func TestAccountLoginSurvivesRestart(t *testing.T) {
 		t.Fatalf("login: %d %v", status, value)
 	}
 	cookies := response.Cookies()
-	if len(cookies) != 1 || !cookies[0].Secure || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteStrictMode || cookies[0].MaxAge != 30*24*60*60 {
+	if len(cookies) != 1 || !cookies[0].Secure || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteLaxMode || cookies[0].MaxAge <= 0 || cookies[0].Domain != "" || cookies[0].Path != "/" {
 		t.Fatalf("unsafe cookie: %v", cookies)
 	}
 	s.Close()
@@ -66,6 +107,7 @@ func TestAccountLoginSurvivesRestart(t *testing.T) {
 	t.Cleanup(func() { store.Close() })
 	s, restarted, _ := configuredServer(t, appserver.Config{Accounts: store})
 	restarted.Jar = c.Jar
+	browserRestore(t, s, restarted, newBrowserAuthorization(origin+"/"), origin)
 	status, value, _ = accountRequest(t, s, restarted, "GET", "", "", origin)
 	if status != 200 || value["username"] != "Site_Admin" {
 		t.Fatalf("durable session: %d %v", status, value)
@@ -242,6 +284,9 @@ func TestSessionExpiryRejectsHTTPRecoveryAndUnconsumedTickets(t *testing.T) {
 	c.Jar, _ = cookiejar.New(nil)
 	loginAccount(t, s, c, "Expiry_Admin", "expiry password with spaces")
 	advance(accounts.Lifetime - time.Second)
+	if status := renewTestGrant(t, s, c, origin); status != 200 {
+		t.Fatalf("live browser did not renew: %d", status)
+	}
 	status, value := admit(t, s, c, p.AdmissionRequest{Version: p.ProtocolVersion}, origin)
 	if status != 201 {
 		t.Fatalf("valid session rejected before expiry: %d", status)
@@ -273,7 +318,7 @@ func TestSessionExpiryRejectsHTTPRecoveryAndUnconsumedTickets(t *testing.T) {
 func TestAccountMutationsRejectCrossSiteRequestsAndLimitLoginAbuse(t *testing.T) {
 	_, s, c := accountFixture(t)
 	for _, from := range []string{"", "https://attacker.example"} {
-		for _, path := range []string{"/login", "/logout", "/password"} {
+		for _, path := range []string{"/logout", "/password"} {
 			req, _ := http.NewRequest("POST", s.URL()+"/api/account"+path, strings.NewReader(`{"username":"Case_Admin","password":"a long password with spaces"}`))
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("Origin", from)
@@ -304,8 +349,8 @@ func TestAccountMutationsRejectCrossSiteRequestsAndLimitLoginAbuse(t *testing.T)
 	}
 	loginAccount(t, s, c, "Case_Admin", "a long password with spaces")
 	status, _, response = accountRequest(t, s, c, "GET", "", "", origin)
-	if status != 200 || response.Header.Get("Access-Control-Allow-Credentials") != "true" || response.Header.Get("Access-Control-Allow-Origin") != origin {
-		t.Fatal("credentialed development HTTP unavailable")
+	if status != 200 || !strings.Contains(response.Header.Get("Access-Control-Allow-Headers"), "Authorization") || response.Header.Get("Access-Control-Allow-Origin") != origin {
+		t.Fatal("bearer CORS unavailable")
 	}
 	req, _ := http.NewRequest("POST", s.URL()+"/api/account/logout", strings.NewReader(`{}`))
 	req.Header.Set("Origin", origin)
@@ -380,6 +425,7 @@ func TestBlockedAccountWriteDoesNotBlockAnotherSessionsRoom(t *testing.T) {
 		request, err := http.NewRequest("POST", s.URL()+"/api/account/logout", strings.NewReader(`{}`))
 		if err == nil {
 			request.Header.Set("Origin", origin)
+			request.Header.Set("Authorization", testAuthorization(other))
 			request.Header.Set("Content-Type", "application/json")
 			response, failure := other.Do(request)
 			err = failure
