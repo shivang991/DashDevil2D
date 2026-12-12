@@ -25,7 +25,7 @@ The `accounts` volume retains the database across server/container replacement. 
 
 ## HTTP and multiplayer boundaries
 
-- `GET /api/auth/authorize` serves the backend sign-in page or restores a browser session and redirects to its registered callback with transaction state and a two-minute, single-use PKCE S256 code.
+- `GET /api/auth/authorize` redirects interactive sign-in to the client’s `/login?transaction=…` route on the API origin or restores a browser session and redirects to its registered callback with transaction state and a two-minute, single-use PKCE S256 code.
 - `POST /api/auth/exchange` and `POST /api/auth/refresh` return an origin-bound bearer access token and rotating refresh token. Each tab keeps its own grant in memory.
 - `POST /api/auth/activity` records a visible visit or local play using the tab’s bearer token.
 - `GET /api/account` returns the current account and session deadline. Account, chat, admin and authenticated room admission requests send the bearer token.

@@ -40,7 +40,7 @@ test("temporary admin changes password, plays with an independent session, then 
         const url = new URL(host.url());
         return url.origin + url.pathname;
       })
-      .toBe(`${backendOrigin}/api/auth/authorize`);
+      .toBe(`${backendOrigin}/login`);
     await host.getByLabel("Username").fill("test_driver");
     const temporary = process.env.DASHDEVIL_TEST_ACCOUNT_PASSWORD!;
     await host.getByLabel("Password", { exact: true }).fill(temporary);

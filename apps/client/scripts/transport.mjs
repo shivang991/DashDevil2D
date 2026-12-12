@@ -123,13 +123,13 @@ const backend = crossSite
     ? "https://api.dashdevil.test:8443"
     : config.server;
 const builtClient = path.join(directory, "client");
-if (sameOrigin) {
+{
   const build = spawnSync("pnpm", ["exec", "vite", "build", "--outDir", builtClient], {
     cwd: path.join(root, "apps/client"),
     env: { ...process.env, VITE_MULTIPLAYER_DEBUG: "true" },
     stdio: "inherit",
   });
-  if (build.status !== 0) throw new Error(`Same-origin client build failed (${build.status})`);
+  if (build.status !== 0) throw new Error(`Backend-origin client build failed (${build.status})`);
 }
 
 const database = path.join(directory, "accounts.sqlite");
@@ -356,7 +356,8 @@ const server = spawn(
         ]
       : []),
     ...(crossSite && accounts ? ["--access-token-lifetime", "12s"] : []),
-    ...(sameOrigin ? ["--static", builtClient] : []),
+    "--static",
+    builtClient,
     "--database",
     database,
     "--cert",

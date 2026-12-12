@@ -1,14 +1,12 @@
 package accounthttp
 
 import (
-	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"html/template"
 	"net/url"
 	"regexp"
 	"strings"
@@ -46,90 +44,9 @@ var (
 	pkceVerifier = regexp.MustCompile(`^[A-Za-z0-9._~-]{43,128}$`)
 )
 
-var signInPage = template.Must(template.New("sign in").Parse(`<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign in · DashDevil</title>
-<script src="/api/auth/sign-in.js" defer></script>
-<style>
-:root { color-scheme: dark; font: 100% system-ui, sans-serif; background: #12151c; color: #f5f4fd; }
-body { min-height: 100svh; display: grid; place-items: center; margin: 0; }
-main { width: min(25rem, calc(100% - 3rem)); box-sizing: border-box; padding: 1.75rem; border: 1px solid #414650; background: #1c222c; }
-h1 { margin: 0 0 1rem; }
-form { display: grid; gap: 0.75rem; }
-label { display: grid; gap: 0.375rem; }
-input, button { font: inherit; padding: 0.625rem; border: 1px solid #656a76; }
-button { cursor: pointer; }
-button[type=submit]:first-child { background: #ffe358; color: #19160d; border-color: #ffe358; font-weight: 700; }
-[role=alert] { color: #ffd49d; }
-</style>
-</head>
-<body>
-<main>
-<h1>Sign in to DashDevil</h1>
-{{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
-<form method="post" action="/api/auth/login">
-<input type="hidden" name="transaction" value="{{.Transaction}}">
-<label>Username <input name="username" value="{{.Username}}" autocomplete="username" required maxlength="24"></label>
-<label>Password <input name="password" type="password" autocomplete="current-password" required></label>
-<div><button type="submit">Login</button> <button type="submit" name="action" value="cancel" formnovalidate>Cancel</button></div>
-</form>
-</main>
-</body>
-</html>`))
-
-const browserSignIn = `
-const form = document.querySelector("form");
-const lockName = "dashdevil-browser-sign-in";
-if (navigator.locks) {
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const fields = new URLSearchParams(new FormData(form, event.submitter));
-    const buttons = form.querySelectorAll("button");
-    for (const button of buttons) button.disabled = true;
-    try {
-      // Keep the lock until fetch has delivered the first-party Set-Cookie.
-      const result = await navigator.locks.request(lockName, async () => {
-        const response = await fetch(form.getAttribute("action"), {
-          method: "POST",
-          body: fields,
-          headers: { Accept: "application/json" },
-          credentials: "same-origin",
-          mode: "same-origin",
-        });
-        return response.json();
-      });
-      if (result.redirect) {
-        location.replace(result.redirect);
-        return;
-      }
-      showError(result.error);
-    } catch {
-      showError("Sign-in unavailable. Try again shortly");
-    }
-    for (const button of buttons) button.disabled = false;
-  });
-}
-function showError(message) {
-  let alert = document.querySelector('[role="alert"]');
-  if (!alert) {
-    alert = document.createElement("p");
-    alert.setAttribute("role", "alert");
-    form.before(alert);
-  }
-  alert.textContent = message;
-}
-`
-
 func (s *Server) browserRoutes() {
 	s.app.Get("/api/auth/authorize", s.authorize)
 	s.app.Post("/api/auth/login", s.browserLogin)
-	s.app.Get("/api/auth/sign-in.js", func(c *fiber.Ctx) error {
-		c.Set("X-Content-Type-Options", "nosniff")
-		return c.Type("js").SendString(browserSignIn)
-	})
 	s.app.Get("/api/auth/continue", s.continuePassword)
 	s.app.Post("/api/auth/exchange", s.exchange)
 	s.app.Post("/api/auth/refresh", s.refresh)
@@ -217,22 +134,7 @@ func (s *Server) authorize(c *fiber.Ctx) error {
 		return accountError(c, 503, "Sign-in is busy. Try again shortly")
 	}
 	s.transactions[form] = browserTransaction{authorization: a, expires: now.Add(formLifetime)}
-	return renderSignIn(c, fiber.StatusOK, a.Callback, form, "", "")
-}
-
-func renderSignIn(c *fiber.Ctx, status int, callback, transaction, username, message string) error {
-	if c.Get("Accept") == "application/json" {
-		return accountError(c, status, message)
-	}
-	var html bytes.Buffer
-	if err := signInPage.Execute(&html, struct{ Transaction, Username, Message string }{transaction, username, message}); err != nil {
-		return err
-	}
-	target, _ := url.Parse(callback)
-	c.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; form-action 'self' "+target.Scheme+"://"+target.Host+"; frame-ancestors 'none'; base-uri 'none'")
-	c.Set("X-Content-Type-Options", "nosniff")
-	c.Set("Referrer-Policy", "same-origin")
-	return c.Type("html").Status(status).Send(html.Bytes())
+	return c.Redirect("/login?transaction="+form, fiber.StatusFound)
 }
 
 func (s *Server) loginForm(key string) (browserTransaction, bool) {
@@ -271,17 +173,17 @@ func (s *Server) browserLogin(c *fiber.Ctx) error {
 	}
 	if !s.allowLogin(c.IP(), username) {
 		c.Set("Retry-After", "900")
-		return renderSignIn(c, 429, entry.Callback, key, username, "Too many login attempts. Try again in 15 minutes")
+		return accountError(c, 429, "Too many login attempts. Try again in 15 minutes")
 	}
 	select {
 	case s.accountAdmission.hashing <- struct{}{}:
 		defer func() { <-s.accountAdmission.hashing }()
 	default:
-		return renderSignIn(c, 429, entry.Callback, key, username, "Login busy. Try again shortly")
+		return accountError(c, 429, "Login busy. Try again shortly")
 	}
 	login, err := s.config.Accounts.VerifyLogin(username, password)
 	if err != nil {
-		return renderSignIn(c, 401, entry.Callback, key, username, accounts.ErrCredentials.Error())
+		return accountError(c, 401, accounts.ErrCredentials.Error())
 	}
 
 	s.config.Auth.Lock()
@@ -291,7 +193,7 @@ func (s *Server) browserLogin(c *fiber.Ctx) error {
 	}
 	session, token, err := s.config.Accounts.StartBrowserSession(login, s.config.Now())
 	if err != nil {
-		return renderSignIn(c, 401, entry.Callback, key, username, accounts.ErrCredentials.Error())
+		return accountError(c, 401, accounts.ErrCredentials.Error())
 	}
 	s.clearLoginAttempts(username)
 	delete(s.transactions, key)

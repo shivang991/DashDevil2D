@@ -115,8 +115,9 @@ func (s *Server) Start() error {
 		c.Set("Referrer-Policy", "no-referrer")
 		from := c.Get("Origin")
 		approved := s.allowsOrigin(from)
-		backendLogin := c.Path() == "/api/auth/login" && from == "https://"+c.Get("Host")
-		if from != "" && !approved && !backendLogin {
+		sameOrigin := from == "https://"+c.Get("Host")
+		loginAsset := c.Method() == fiber.MethodGet && strings.HasPrefix(c.Path(), "/assets/")
+		if from != "" && !approved && !(sameOrigin && (c.Path() == "/api/auth/login" || loginAsset)) {
 			if strings.HasPrefix(c.Path(), "/api/account") || strings.HasPrefix(c.Path(), "/api/auth/") {
 				return c.Status(403).JSON(fiber.Map{"error": "Request rejected"})
 			}
@@ -339,7 +340,10 @@ func (s *Server) expireTickets() {
 
 func (s *Server) frontendRoute(c *fiber.Ctx) error {
 	switch c.Path() {
-	case "/", "/login", "/admin", "/long-drive", "/multiplayer/drag-race", "/multiplayer/road-rage":
+	case "/login":
+		c.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		return c.SendFile(filepath.Join(s.config.StaticDirectory, "index.html"))
+	case "/", "/admin", "/long-drive", "/multiplayer/drag-race", "/multiplayer/road-rage":
 		return c.SendFile(filepath.Join(s.config.StaticDirectory, "index.html"))
 	}
 	if callback := s.config.Frontends["https://"+c.Get("Host")]; callback != "" {

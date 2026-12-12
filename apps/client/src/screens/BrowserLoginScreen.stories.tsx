@@ -2,19 +2,21 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, mocked, userEvent, within } from "storybook/test";
 import { accountAPI } from "@/transport/account";
 import { account } from "@/stories/accountFixtures";
-import { LoginScreen } from "./LoginScreen";
+import { BrowserLoginScreen } from "./BrowserLoginScreen";
 
 const meta = {
   title: "Screens/Login",
-  component: LoginScreen,
-  args: { account: { ...account, mustChangePassword: true }, onLogout: fn(async () => {}) },
+  component: BrowserLoginScreen,
   beforeEach() {
     mocked(accountAPI.changeTemporaryPassword).mockResolvedValue(undefined);
   },
-} satisfies Meta<typeof LoginScreen>;
+} satisfies Meta<typeof BrowserLoginScreen>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const TemporaryPassword: Story = {};
+export const SignIn: Story = { args: { transaction: "storybook" } };
+export const TemporaryPassword: Story = {
+  args: { account: { ...account, mustChangePassword: true }, onLogout: fn(async () => {}) },
+};
 export const PasswordMismatch: Story = {
   ...TemporaryPassword,
   play: async ({ canvasElement }) => {

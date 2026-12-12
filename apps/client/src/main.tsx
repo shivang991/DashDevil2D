@@ -6,8 +6,16 @@ import "./index.css";
 import { createBrowserRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import App from "./App.tsx";
+import { BrowserLoginScreen } from "./screens/BrowserLoginScreen";
 
-const router = createBrowserRouter([{ path: "*", element: <App /> }]);
+const transaction = new URLSearchParams(location.search).get("transaction");
+const router = createBrowserRouter([
+  {
+    path: "/login",
+    element: transaction ? <BrowserLoginScreen transaction={transaction} /> : <App />,
+  },
+  { path: "*", element: <App /> },
+]);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

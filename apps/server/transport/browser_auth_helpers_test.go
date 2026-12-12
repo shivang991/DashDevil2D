@@ -13,7 +13,7 @@ import (
 	appserver "github.com/shivang991/DashDevil2D/apps/server/server"
 )
 
-var loginFormTransaction = regexp.MustCompile(`name="transaction" value="([A-Za-z0-9_-]{43})"`)
+var loginFormTransaction = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
 
 type testGrant struct {
 	AccessToken, RefreshToken string
@@ -53,12 +53,12 @@ func submitSignIn(t *testing.T, s *appserver.Server, c *http.Client, a browserAu
 	t.Helper()
 	query := a.values()
 	query.Set("prompt", "login")
-	page, body := navigate(t, c, s.URL()+"/api/auth/authorize?"+query.Encode())
-	match := loginFormTransaction.FindSubmatch(body)
-	if page.StatusCode != 200 || len(match) != 2 {
-		t.Fatalf("backend login page: %d %s", page.StatusCode, body)
+	page, _ := navigate(t, c, s.URL()+"/api/auth/authorize?"+query.Encode())
+	location, err := url.Parse(page.Header.Get("Location"))
+	if err != nil || page.StatusCode != http.StatusFound || location.IsAbs() || location.Host != "" || location.Path != "/login" || !loginFormTransaction.MatchString(location.Query().Get("transaction")) {
+		t.Fatalf("unexpected login redirect: %d %v", page.StatusCode, location)
 	}
-	form := url.Values{"transaction": {string(match[1])}, "username": {username}, "password": {password}}
+	form := url.Values{"transaction": {location.Query().Get("transaction")}, "username": {username}, "password": {password}}
 	req, _ := http.NewRequest("POST", s.URL()+"/api/auth/login", strings.NewReader(form.Encode()))
 	req.Header.Set("Origin", s.URL())
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")

@@ -4,7 +4,7 @@ import { gameAudio } from "@/lib/gameAudio";
 import { MultiplayerScreen } from "@/screens/MultiplayerScreen";
 import { AdminScreen } from "@/screens/AdminScreen";
 import { MenuScreen } from "@/screens/MenuScreen";
-import { LoginScreen } from "@/screens/LoginScreen";
+import { BrowserLoginScreen } from "@/screens/BrowserLoginScreen";
 import {
   accountAPI,
   AccountError,
@@ -209,7 +209,7 @@ function App() {
   return (
     <ChatShell key={account?.id ?? "guest"} account={account}>
       {account?.mustChangePassword ? (
-        <LoginScreen key={account.id} account={account} onLogout={logout} />
+        <BrowserLoginScreen key={account.id} account={account} onLogout={logout} />
       ) : screen === "admin" && account?.admin ? (
         <AdminScreen onBack={back} onAccountSaved={accountSaved} />
       ) : screen === "menu" || screen === "admin" ? (
