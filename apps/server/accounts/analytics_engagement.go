@@ -61,8 +61,7 @@ func (d dashboard) engagement(s *Store) (engagementData, error) {
 				first[id] = r.at
 			}
 		}
-		if r.at.Before(d.start) || d.query.Mode != "" && r.mode != d.query.Mode ||
-			d.query.Opponent == "bots" && r.bot == "" || d.query.Opponent == "pvp" && r.bot != "" {
+		if r.at.Before(d.start) || !d.query.matches(r) {
 			return
 		}
 		for _, id := range r.seats {
@@ -90,9 +89,9 @@ func (d dashboard) engagement(s *Store) (engagementData, error) {
 			out.PvP++
 		} else {
 			out.Bots++
-			if r.outcome.Valid && r.outcome.Int64 < 3 {
+			if r.outcome.Valid && !r.abandoned() {
 				decided++
-				if int(r.outcome.Int64) == 1-r.botSeat {
+				if r.won(1 - r.botSeat) {
 					wins++
 				}
 			}

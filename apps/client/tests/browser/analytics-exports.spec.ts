@@ -190,5 +190,8 @@ test("player download contains the full activity timeline", async ({ page }) => 
   );
   await page.getByRole("button", { name: "Players", exact: true }).click();
   await page.getByRole("button", { name: "A_Racer" }).click();
-  expect(await downloadCsv(page)).toContain("2026-02-01,A_Racer,2");
+  const csv = await downloadCsv(page);
+  expect(csv).toContain("2026-02-01,A_Racer,2");
+  expect(csv).toContain("Drag Race,A_Racer,2");
+  expect(csv).toContain("Road Rage,A_Racer,0");
 });

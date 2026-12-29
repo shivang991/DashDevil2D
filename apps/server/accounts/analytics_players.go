@@ -23,12 +23,12 @@ func (p *performance) add(r raceSample, seat int) string {
 		return "Self-race"
 	case !r.outcome.Valid:
 		return "Pending"
-	case r.outcome.Int64 == 3:
+	case r.abandoned():
 		return "Abandoned"
-	case r.outcome.Int64 == 2:
+	case r.tied():
 		p.Ties++
 		return "Tie"
-	case int(r.outcome.Int64) == seat:
+	case r.won(seat):
 		p.Wins++
 		if r.forfeit() {
 			return "Win by forfeit"

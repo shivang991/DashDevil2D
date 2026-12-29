@@ -4,8 +4,11 @@ import (
 	"database/sql"
 	"errors"
 	"sort"
+	"strconv"
 	"time"
 	_ "time/tzdata" // Minimal server images may not include the browser's IANA zone.
+
+	p "github.com/shivang991/DashDevil2D/apps/server/protocol"
 )
 
 type AnalyticsQuery struct {
@@ -32,7 +35,20 @@ type dashboard struct {
 }
 
 func midnight(t time.Time) time.Time {
-	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
+	return dayStart(t, 0)
+}
+
+// Resolve each civil date independently. A missing midnight can normalize
+// backwards into the prior evening. The next zone boundary starts the day.
+func dayStart(t time.Time, days int) time.Time {
+	y, m, d := t.Date()
+	target := time.Date(y, m, d+days, 0, 0, 0, 0, time.UTC)
+	start := time.Date(y, m, d+days, 0, 0, 0, 0, t.Location())
+	if calendarDay(start) < calendarDay(target) {
+		_, next := start.ZoneBounds()
+		return next
+	}
+	return start
 }
 func calendarDay(t time.Time) int64 {
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC).Unix() / 86400
@@ -93,18 +109,18 @@ func (d *dashboard) period(s *Store) error {
 		d.start = today
 		d.Group = "hour"
 	case "7d", "":
-		d.start = today.AddDate(0, 0, -6)
+		d.start = dayStart(today, -6)
 	case "30d":
-		d.start = today.AddDate(0, 0, -29)
+		d.start = dayStart(today, -29)
 	case "custom":
-		from, e1 := time.ParseInLocation(time.DateOnly, q.From, d.now.Location())
-		to, e2 := time.ParseInLocation(time.DateOnly, q.To, d.now.Location())
-		if e1 != nil || e2 != nil || from.After(to) || to.After(today) || from.Year() < 1 {
+		from, e1 := time.Parse(time.DateOnly, q.From)
+		to, e2 := time.Parse(time.DateOnly, q.To)
+		if e1 != nil || e2 != nil || from.After(to) || calendarDay(to) > calendarDay(today) || from.Year() < 1 {
 			return ErrAnalyticsQuery
 		}
-		d.start = from
-		if to.Before(today) {
-			d.end = to.AddDate(0, 0, 1)
+		d.start = dayStart(today, int(calendarDay(from)-calendarDay(today)))
+		if calendarDay(to) < calendarDay(today) {
+			d.end = dayStart(today, int(calendarDay(to)-calendarDay(today))+1)
 			includesToday = false
 		}
 	case "all":
@@ -120,8 +136,11 @@ func (d *dashboard) period(s *Store) error {
 		days++
 	}
 	if q.Range != "all" {
-		d.previousStart = d.start.AddDate(0, 0, -days)
-		d.previousEnd = d.end.AddDate(0, 0, -days)
+		d.previousStart = dayStart(d.start, -days)
+		d.previousEnd = dayStart(d.end, -days)
+		if includesToday {
+			d.previousEnd = d.end.AddDate(0, 0, -days)
+		}
 	}
 	if days > 31 {
 		d.Group = "week"
@@ -135,11 +154,11 @@ func (d *dashboard) period(s *Store) error {
 		case "hour":
 			t = t.Add(time.Hour)
 		case "day":
-			t = t.AddDate(0, 0, 1)
+			t = dayStart(t, 1)
 		case "week":
-			t = t.AddDate(0, 0, 7-(int(t.Weekday())+6)%7)
+			t = dayStart(t, 7-(int(t.Weekday())+6)%7)
 		case "month":
-			t = time.Date(t.Year(), t.Month()+1, 1, 0, 0, 0, 0, t.Location())
+			t = midnight(time.Date(t.Year(), t.Month()+1, 1, 12, 0, 0, 0, t.Location()))
 		}
 	}
 	return nil
@@ -155,7 +174,36 @@ type raceSample struct {
 	reason            string
 }
 
-func (r raceSample) forfeit() bool { return r.reason == "3" || r.reason == "4" }
+// Historical reasons are decimal wire codes except for server restarts.
+func reasonKey(reason p.OutcomeReason) string { return strconv.Itoa(int(reason)) }
+
+var endReasons = map[string]string{
+	reasonKey(p.OutcomeReasonFinish):           "Finish",
+	reasonKey(p.OutcomeReasonHP):               "HP",
+	reasonKey(p.OutcomeReasonDeadline):         "Deadline",
+	reasonKey(p.OutcomeReasonExplicitLeave):    "Explicit leave",
+	reasonKey(p.OutcomeReasonGraceExpiry):      "Disconnect",
+	reasonKey(p.OutcomeReasonBothDisconnected): "Both disconnected",
+	reasonKey(p.OutcomeReasonServerLag):        "Server lag",
+	reasonKey(p.OutcomeReasonMaintenance):      "Maintenance",
+	"server_restart":                           "Server restart",
+}
+
+func (r raceSample) forfeit() bool {
+	return r.reason == reasonKey(p.OutcomeReasonExplicitLeave) || r.reason == reasonKey(p.OutcomeReasonGraceExpiry)
+}
+func (r raceSample) abandoned() bool {
+	return r.outcome.Valid && r.outcome.Int64 == int64(p.OutcomeResultAbandoned)
+}
+func (r raceSample) tied() bool {
+	return r.outcome.Valid && r.outcome.Int64 == int64(p.OutcomeResultTie)
+}
+func (r raceSample) won(seat int) bool {
+	return r.outcome.Valid && (seat == 0 && r.outcome.Int64 == int64(p.OutcomeResultPlayer1Win) || seat == 1 && r.outcome.Int64 == int64(p.OutcomeResultPlayer2Win))
+}
+func (q AnalyticsQuery) matches(r raceSample) bool {
+	return (q.Mode == "" || q.Mode == r.mode) && (q.Opponent != "bots" || r.bot != "") && (q.Opponent != "pvp" || r.bot == "")
+}
 
 // Seek in bounded chunks. race_history is append-only. Releasing SQLite
 // between chunks lets queued session lookups and race writes make progress.
@@ -189,7 +237,7 @@ func (d dashboard) eachRace(s *Store, from time.Time, accept func(raceSample)) e
 				return err
 			}
 			count++
-			if d.query.Opponent == "bots" && r.bot == "" || d.query.Opponent == "pvp" && r.bot != "" {
+			if !d.query.matches(r) {
 				continue
 			}
 			a, b := r.seats[0], r.seats[1]
@@ -237,7 +285,7 @@ func (m *metrics) add(r raceSample, users map[int64]ManagedUser) {
 	}
 	if r.outcome.Valid {
 		m.ended++
-		if r.outcome.Int64 != 3 && !r.forfeit() {
+		if !r.abandoned() && !r.forfeit() {
 			m.normal++
 		}
 	}

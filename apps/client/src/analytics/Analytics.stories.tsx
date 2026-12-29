@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, mocked, userEvent, within } from "storybook/test";
 import { adminAPI } from "@/transport/account";
-import { overview } from "@/stories/analyticsFixtures";
+import { overview, engagement } from "@/stories/analyticsFixtures";
 import "@/screens/AdminScreen.css";
 import Analytics from "./Analytics";
 
@@ -35,18 +35,56 @@ export const Error: Story = {
 };
 export const Empty: Story = {
   beforeEach() {
-    mocked(adminAPI.analytics).mockResolvedValue({
-      ...overview,
-      current: {
-        accounts: 0,
-        active: 0,
-        registrations: 0,
-        races: 0,
-        completion: null,
-        averageDuration: null,
-      },
-      previous: null,
-      seen: { day: 0, week: 0, month: 0 },
+    mocked(adminAPI.analytics).mockImplementation(async (query) => {
+      const base = { zone: "UTC", group: "day" as const, series: [] };
+      switch (query.split("?")[0]) {
+        case "engagement":
+          return {
+            ...engagement,
+            series: [],
+            heatmap: [],
+            retention: engagement.retention.map(({ day }) => ({ day, eligible: 0, returned: 0 })),
+            modes: { "drag-race": 0, "road-rage": 0 },
+            pvp: 0,
+            bots: 0,
+            botWinRate: null,
+          };
+        case "players":
+          return { ...base, view: "players", rank: "races", players: [] };
+        case "health":
+          return {
+            ...base,
+            view: "health",
+            normal: 0,
+            abandoned: 0,
+            forfeits: 0,
+            pending: 0,
+            completion: null,
+            reasons: {},
+          };
+        case "social":
+          return {
+            ...base,
+            view: "social",
+            messages: 0,
+            senders: 0,
+            challenges: 0,
+            acceptance: null,
+          };
+      }
+      return {
+        ...overview,
+        current: {
+          accounts: 0,
+          active: 0,
+          registrations: 0,
+          races: 0,
+          completion: null,
+          averageDuration: null,
+        },
+        previous: null,
+        seen: { day: 0, week: 0, month: 0 },
+      };
     });
   },
 };

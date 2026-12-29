@@ -227,3 +227,27 @@ func TestDashboardCalendarEdges(t *testing.T) {
 		t.Fatalf("31 days: %s", data)
 	}
 }
+
+func TestDashboardMidnightTransition(t *testing.T) {
+	s := dashboardStore(t)
+	// São Paulo skipped from 23:59 to 01:00 on November 4, 2018.
+	dashboardRace(t, s, "late", "2018-11-04 02:30", 2, 3, nil)
+	dashboardRace(t, s, "early", "2018-11-05 02:30", 2, 3, nil)
+	result, err := s.Analytics(AnalyticsQuery{View: "health", Range: "custom", From: "2018-11-03", To: "2018-11-05", TimeZone: "America/Sao_Paulo"}, dashboardNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := json.Marshal(result)
+	var report struct {
+		Series []struct {
+			Pending int
+			At      int64
+		}
+	}
+	if err = json.Unmarshal(data, &report); err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Series) != 3 || report.Series[0].Pending != 1 || report.Series[1].Pending != 0 || report.Series[2].Pending != 1 || report.Series[1].At != time.Date(2018, 11, 4, 3, 0, 0, 0, time.UTC).UnixMilli() {
+		t.Fatalf("midnight transition: %s", data)
+	}
+}

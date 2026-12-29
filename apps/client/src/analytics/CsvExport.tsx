@@ -76,7 +76,9 @@ function rows(data: AnalyticsData): Cell[][] {
   }
   if (data.view === "player")
     return [
-      [header, "Player", "Races"],
+      [header + " or mode", "Player", "Races"],
+      ["Drag Race", data.name, data.modes["drag-race"]],
+      ["Road Rage", data.name, data.modes["road-rage"]],
       ...data.series.map((s) => [label(s.at), data.name, s.races]),
     ];
   const output: Cell[][] = [[header + " or category", "Metric", "Value"]];

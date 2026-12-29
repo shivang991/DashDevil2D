@@ -12,7 +12,7 @@ func (e *endings) add(r raceSample) {
 	switch {
 	case !r.outcome.Valid:
 		e.Pending++
-	case r.outcome.Int64 == 3:
+	case r.abandoned():
 		e.Abandoned++
 	case r.forfeit():
 		e.Forfeits++
@@ -38,12 +38,11 @@ func (d dashboard) health(s *Store) (healthData, error) {
 	for i, t := range d.dates {
 		out.Series[i].At = t.UnixMilli()
 	}
-	reasons := map[string]string{"0": "Finish", "1": "HP", "2": "Deadline", "3": "Explicit leave", "4": "Disconnect", "5": "Both disconnected", "6": "Server lag", "7": "Maintenance", "server_restart": "Server restart"}
 	err := d.eachRace(s, d.start, func(r raceSample) {
 		out.add(r)
 		out.Series[d.bucket(r.at)].add(r)
 		if r.outcome.Valid {
-			name := reasons[r.reason]
+			name := endReasons[r.reason]
 			if name == "" {
 				name = "Unknown"
 			}
