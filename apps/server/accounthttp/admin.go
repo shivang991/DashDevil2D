@@ -13,8 +13,13 @@ import (
 func (s *Server) adminRoutes() {
 	s.app.Use("/api/account/admin", func(c *fiber.Ctx) error {
 		s.config.Auth.Lock()
-		defer s.config.Auth.Unlock()
 		session, err := s.account(c)
+		// Read-only analytics must not hold up login or seat revocation.
+		if c.Method() == fiber.MethodGet {
+			s.config.Auth.Unlock()
+		} else {
+			defer s.config.Auth.Unlock()
+		}
 		if err != nil {
 			return accountError(c, 401, "Please log in again")
 		}
@@ -26,6 +31,7 @@ func (s *Server) adminRoutes() {
 		}
 		return c.Next()
 	})
+	s.analyticsRoutes()
 	s.app.Get("/api/account/admin/users", func(c *fiber.Ctx) error {
 		users, err := s.config.Accounts.Users()
 		if err != nil {

@@ -549,3 +549,23 @@
     padding: 24px;
   }
 }
+.admin-switcher {
+  display: flex;
+  gap: 24px;
+  border-bottom: 1px solid var(--admin-border);
+  margin-top: 12px;
+}
+.admin-switcher button {
+  cursor: pointer;
+  min-height: 44px;
+  color: var(--admin-muted);
+  border-bottom: 2px solid transparent;
+  font-weight: 600;
+}
+.admin-switcher button:hover {
+  color: white;
+}
+.admin-switcher button[aria-pressed="true"] {
+  color: var(--admin-blue);
+  border-color: currentColor;
+}

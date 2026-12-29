@@ -1,3 +1,4 @@
+import type { AnalyticsData } from "../analytics/types";
 import type { ConnectionOptions } from "../game/multiplayer/PairedConnection";
 
 export interface Account {
@@ -31,6 +32,10 @@ async function request<T>(path: string, body?: object): Promise<T> {
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(10000),
   });
+  if (path.startsWith("/admin/") && (response.status === 401 || response.status === 403)) {
+    window.dispatchEvent(new Event("dashdevil-admin-denied"));
+    window.dispatchEvent(new Event("dashdevil-session-expired"));
+  }
   if (!response.headers.get("content-type")?.includes("application/json"))
     throw new Error("Login unavailable. Try again shortly");
   const result = await response.json();
@@ -75,6 +80,7 @@ export interface ManagedUser extends Omit<Account, "expires"> {
   lastSeenAt: string | null;
 }
 export const adminAPI = {
+  analytics: (query: string) => request<AnalyticsData>(`/admin/analytics/${query}`),
   users: () => request<{ users: ManagedUser[] }>("/admin/users"),
   create: (username: string, password: string) =>
     request<{ user: Omit<Account, "expires"> }>("/admin/users", {

@@ -76,7 +76,8 @@ test("admin creates, edits, resets and deletes users; normal accounts have no ad
     await page.getByRole("button", { name: "Confirm reset", exact: true }).click();
     await expect(page.getByLabel("Temporary password", { exact: true })).toBeVisible();
     await driver.reload();
-    await expect(driver.getByRole("button", { name: /Drag Race/ })).toBeDisabled();
+    await expect(driver.getByRole("button", { name: "Sign in" })).toBeVisible();
+    await expect(driver.getByRole("button", { name: "Account menu" })).toHaveCount(0);
     await page.getByRole("button", { name: "Dismiss password" }).click();
     await renamed.getByRole("button", { name: /More actions/ }).click();
     await page.getByRole("menuitem", { name: "Delete user" }).click();
@@ -100,5 +101,19 @@ test("admin creates, edits, resets and deletes users; normal accounts have no ad
     await expect(page.getByRole("button", { name: /Long Drive/ })).toBeVisible();
   } finally {
     await context.close();
+  }
+});
+
+test("admin downloads each analytics view from the running server", async ({ page }) => {
+  test.setTimeout(60000);
+  await page.goto("/");
+  await loginTestAccount(page);
+  await page.getByRole("button", { name: "Admin", exact: true }).click();
+  await page.getByRole("button", { name: "Analytics", exact: true }).click();
+  for (const tab of ["Overview", "Engagement", "Game health", "Players", "Social"]) {
+    if (tab !== "Overview") await page.getByRole("button", { name: tab, exact: true }).click();
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export CSV" }).click();
+    expect(await (await download).failure()).toBeNull();
   }
 });

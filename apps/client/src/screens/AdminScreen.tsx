@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { AlertDialog, Dialog, DropdownMenu } from "radix-ui";
 import { ArrowLeft, ChevronDown, MoreHorizontal, Plus, RefreshCw, Search, X } from "lucide-react";
 import { AvatarEditor, type AvatarDraft } from "@/components/AvatarEditor";
 import { Avatar } from "@/components/Avatar";
 import { accountAPI, adminAPI, type Account, type ManagedUser } from "@/transport/account";
 import "./AdminScreen.css";
+
+const Analytics = lazy(() => import("@/analytics/Analytics"));
 
 const usernameHint = "3–24 letters, digits, or underscores";
 const pageSize = 20;
@@ -37,6 +39,16 @@ export function AdminScreen({
   onBack: () => void;
   onAccountSaved: (account: Account) => void;
 }) {
+  const [analytics, setAnalytics] = useState(false);
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    function clearAnalytics() {
+      setAnalytics(false);
+      setOpened(false);
+    }
+    window.addEventListener("dashdevil-admin-denied", clearAnalytics);
+    return () => window.removeEventListener("dashdevil-admin-denied", clearAnalytics);
+  }, []);
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
@@ -129,6 +141,28 @@ export function AdminScreen({
         <button className="admin-back" onClick={onBack} disabled={busy}>
           <ArrowLeft size={16} /> Back to game
         </button>
+        <nav aria-label="Admin" className="admin-switcher">
+          <button disabled={busy} aria-pressed={!analytics} onClick={() => setAnalytics(false)}>
+            Users
+          </button>
+          <button
+            disabled={busy}
+            aria-pressed={analytics}
+            onClick={() => {
+              setOpened(true);
+              setAnalytics(true);
+            }}
+          >
+            Analytics
+          </button>
+        </nav>
+        {opened && (
+          <Suspense fallback={<p role="status">Loading analytics…</p>}>
+            <Analytics active={analytics} />
+          </Suspense>
+        )}
+      </div>
+      <div className="admin-directory" hidden={analytics}>
         <header className="admin-header">
           <div>
             <h1>
