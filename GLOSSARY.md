@@ -59,6 +59,22 @@ The room's gathering state in which players choose a mode and mark readiness for
 **Race history**:
 The persistent record of Drag Race and Road Rage rounds, including wins, ties, forfeits, and abandoned rounds. Long Drive is excluded.
 
+**Active racer**:
+A distinct account that started at least one recorded round during the selected period, including rounds against bots.
+_Avoid_: Active user, online player
+
+**Returning racer**:
+An active racer whose first recorded round predates the selected period.
+
+**Self-race**:
+A round in which the same account occupies both seats.
+
+**Race completion rate**:
+The share of concluded rounds that ended normally. Forfeits and abandoned rounds count only toward the total concluded rounds.
+
+**Win rate**:
+The share of a racer's decided or tied rounds that they won. Forfeits count as wins and losses, while abandoned and ongoing rounds are excluded.
+
 **Direct conversation**:
 A private, persistent exchange of messages between two accounts, independent of their room membership.
 
