@@ -82,7 +82,8 @@ export class LongDriveInput {
         : key === " "
           ? available.status === "playing"
           : available.status === "gameover" && available.restartable);
-    if (usable) event.preventDefault();
+    if (usable || (focused && available.status === "countdown" && (movement || key === " ")))
+      event.preventDefault();
     // The browser marks held-key repeats even when keyup happened elsewhere.
     // A nonrepeat keydown is fresh and must recover after an undelivered keyup.
     if (!usable || event.repeat) return;

@@ -29,7 +29,7 @@ export function RoundResult({
   return (
     <div className="flex flex-col items-center">
       <div
-        className={`relative flex w-32 justify-center ${neutral ? "mt-4 h-24 items-center" : "mt-4 h-28 items-end"}`}
+        className={`relative flex w-32 landscape:max-lg:hidden justify-center ${neutral ? "mt-4 h-24 items-center" : "mt-4 h-28 items-end"}`}
         aria-hidden="true"
       >
         {!neutral && (
@@ -58,12 +58,12 @@ export function RoundResult({
         ))}
       </div>
       {!neutral && (
-        <p className="mt-2 text-xs uppercase text-neutral-400">
+        <p className="mt-2 landscape:max-lg:hidden text-xs uppercase text-neutral-400">
           {identities?.[outcome.result]?.name ?? `Player_${outcome.result + 1}`}
         </p>
       )}
       <p
-        className="mt-4 font-heading text-[28px] leading-[1.1] font-light text-[#e2dfda]"
+        className="mt-4 landscape:max-lg:mt-1 landscape:max-lg:text-xl font-heading text-[28px] leading-[1.1] font-light text-[#e2dfda]"
         role="status"
       >
         {result}
@@ -71,7 +71,7 @@ export function RoundResult({
 
       <ol
         aria-label="Finishing order"
-        className="mt-4 w-full divide-y divide-neutral-700 border-t border-neutral-700"
+        className="mt-4 landscape:max-lg:mt-2 w-full divide-y divide-neutral-700 border-t border-neutral-700"
       >
         {(neutral ? [0, 1] : [outcome.result, 1 - outcome.result]).map((seat, index) => (
           <li key={seat} className="flex min-h-10 items-center gap-2 text-left">

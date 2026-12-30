@@ -59,9 +59,14 @@ export class MultiplayerDrivingInput {
     this.dispose();
     const release = () => this.reset();
     const down = (event: KeyboardEvent) => {
-      if (event.repeat || this.pressed.has(event.code)) return;
-      this.pressed.add(event.code);
       if (this.context?.suspended || this.context?.outcome) return;
+      const source = `key:${event.code}`;
+      if (event.repeat || this.pressed.has(event.code)) {
+        if (!interactive(event.target) && (this.sources.has(source) || event.code === "Space"))
+          event.preventDefault();
+        return;
+      }
+      this.pressed.add(event.code);
       if (
         (event.key === "Escape" && (this.context?.menu || !interactive(event.target))) ||
         (event.code === "Space" && !interactive(event.target))
@@ -72,12 +77,13 @@ export class MultiplayerDrivingInput {
         return;
       }
       if (event.key.toLowerCase() === "m" && !interactive(event.target)) {
+        event.preventDefault();
         shortcuts.mute();
         return;
       }
       const control = controlFor(event.key);
       if (control && !interactive(event.target) && document.hasFocus() && !document.hidden) {
-        if (this.press(`key:${event.code}`, control)) event.preventDefault();
+        if (this.press(source, control)) event.preventDefault();
       }
     };
     const up = (event: KeyboardEvent) => {
