@@ -1,16 +1,15 @@
+import { adminShell, adminDirectory } from "@/lib/uiUtils";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
-import "../screens/AdminScreen.css";
-import "./Analytics.css";
 import { health, racer, rookie, player } from "../stories/analyticsDetailsFixtures";
-import { Health, Players, Player, Social } from "./Details";
+import { Health, Players, Player, Social } from "./AnalyticsDetails";
 
 const meta = {
   title: "Screens/Admin/Analytics details",
   decorators: [
     (Story) => (
-      <main className="admin-shell">
-        <div className="admin-directory analytics">
+      <main className={adminShell}>
+        <div className={`${adminDirectory} pb-18 tabular-nums`}>
           <Story />
         </div>
       </main>

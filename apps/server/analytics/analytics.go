@@ -1,4 +1,5 @@
-package accounts
+// Package analytics calculates admin dashboard reports over the account database.
+package analytics
 
 import (
 	"database/sql"
@@ -11,7 +12,17 @@ import (
 	p "github.com/shivang991/DashDevil2D/apps/server/protocol"
 )
 
-type AnalyticsQuery struct {
+type Reader struct{ db *sql.DB }
+
+func New(db *sql.DB) Reader { return Reader{db} }
+
+type user struct {
+	ID                    int64
+	Username              string
+	CreatedAt, LastSeenAt *time.Time
+}
+
+type Query struct {
 	View, Range, TimeZone          string
 	From, To, Mode, Opponent, Rank string
 	IncludeAdmins                  bool
@@ -19,19 +30,19 @@ type AnalyticsQuery struct {
 	Page                           int
 }
 
-var ErrAnalyticsQuery = errors.New("invalid analytics filters")
+var ErrQuery = errors.New("invalid analytics filters")
 
-type analyticsBase struct {
+type base struct {
 	View  string `json:"view"`
 	Group string `json:"group"`
 	Zone  string `json:"zone"`
 }
 type dashboard struct {
 	dates []time.Time
-	analyticsBase
-	query                                       AnalyticsQuery
+	base
+	query                                       Query
 	now, start, end, previousStart, previousEnd time.Time
-	users                                       map[int64]ManagedUser
+	users                                       map[int64]user
 }
 
 func midnight(t time.Time) time.Time {
@@ -53,7 +64,7 @@ func dayStart(t time.Time, days int) time.Time {
 func calendarDay(t time.Time) int64 {
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC).Unix() / 86400
 }
-func (s *Store) Analytics(q AnalyticsQuery, now time.Time) (any, error) {
+func (s Reader) Read(q Query, now time.Time) (any, error) {
 	if q.TimeZone == "" {
 		q.TimeZone = "UTC"
 	}
@@ -61,21 +72,21 @@ func (s *Store) Analytics(q AnalyticsQuery, now time.Time) (any, error) {
 		q.Mode = ""
 	}
 	if q.Mode != "" && q.Mode != "drag-race" && q.Mode != "road-rage" || q.Opponent != "" && q.Opponent != "all" && q.Opponent != "bots" && q.Opponent != "pvp" {
-		return nil, ErrAnalyticsQuery
+		return nil, ErrQuery
 	}
 	switch q.Rank {
 	case "", "races", "wins", "winRate", "duration":
 	default:
-		return nil, ErrAnalyticsQuery
+		return nil, ErrQuery
 	}
 	if q.Page < 0 || q.Page > 1000000 {
-		return nil, ErrAnalyticsQuery
+		return nil, ErrQuery
 	}
 	loc, err := time.LoadLocation(q.TimeZone)
 	if err != nil || q.TimeZone == "Local" {
-		return nil, ErrAnalyticsQuery
+		return nil, ErrQuery
 	}
-	d := dashboard{analyticsBase: analyticsBase{q.View, "day", q.TimeZone}, query: q, now: now.In(loc), users: make(map[int64]ManagedUser)}
+	d := dashboard{base: base{q.View, "day", q.TimeZone}, query: q, now: now.In(loc), users: make(map[int64]user)}
 	if err = d.loadAccounts(s); err != nil {
 		return nil, err
 	}
@@ -96,10 +107,10 @@ func (s *Store) Analytics(q AnalyticsQuery, now time.Time) (any, error) {
 	case "overview":
 		return d.overview(s)
 	}
-	return nil, ErrAnalyticsQuery
+	return nil, ErrQuery
 }
 
-func (d *dashboard) period(s *Store) error {
+func (d *dashboard) period(s Reader) error {
 	q := d.query
 	today := midnight(d.now)
 	d.end = d.now
@@ -116,7 +127,7 @@ func (d *dashboard) period(s *Store) error {
 		from, e1 := time.Parse(time.DateOnly, q.From)
 		to, e2 := time.Parse(time.DateOnly, q.To)
 		if e1 != nil || e2 != nil || from.After(to) || calendarDay(to) > calendarDay(today) || from.Year() < 1 {
-			return ErrAnalyticsQuery
+			return ErrQuery
 		}
 		d.start = dayStart(today, int(calendarDay(from)-calendarDay(today)))
 		if calendarDay(to) < calendarDay(today) {
@@ -129,7 +140,7 @@ func (d *dashboard) period(s *Store) error {
 			return err
 		}
 	default:
-		return ErrAnalyticsQuery
+		return ErrQuery
 	}
 	days := int(calendarDay(d.end) - calendarDay(d.start))
 	if includesToday {
@@ -201,13 +212,13 @@ func (r raceSample) tied() bool {
 func (r raceSample) won(seat int) bool {
 	return r.outcome.Valid && (seat == 0 && r.outcome.Int64 == int64(p.OutcomeResultPlayer1Win) || seat == 1 && r.outcome.Int64 == int64(p.OutcomeResultPlayer2Win))
 }
-func (q AnalyticsQuery) matches(r raceSample) bool {
+func (q Query) matches(r raceSample) bool {
 	return (q.Mode == "" || q.Mode == r.mode) && (q.Opponent != "bots" || r.bot != "") && (q.Opponent != "pvp" || r.bot == "")
 }
 
 // Seek in bounded chunks. race_history is append-only. Releasing SQLite
 // between chunks lets queued session lookups and race writes make progress.
-func (d dashboard) eachRace(s *Store, from time.Time, accept func(raceSample)) error {
+func (d dashboard) eachRace(s Reader, from time.Time, accept func(raceSample)) error {
 	const chunk = 128
 	var cursor int64
 	for {
@@ -276,7 +287,7 @@ type metrics struct {
 	micros               int64
 }
 
-func (m *metrics) add(r raceSample, users map[int64]ManagedUser) {
+func (m *metrics) add(r raceSample, users map[int64]user) {
 	m.Races++
 	for _, id := range r.seats {
 		if users[id].ID != 0 {
@@ -312,7 +323,7 @@ func (m *metrics) account(created *time.Time, start, end time.Time) {
 }
 
 type overviewData struct {
-	analyticsBase
+	base
 	Current  metrics  `json:"current"`
 	Previous *metrics `json:"previous"`
 	Seen     struct {
@@ -322,8 +333,8 @@ type overviewData struct {
 	} `json:"seen"`
 }
 
-func (d dashboard) overview(s *Store) (overviewData, error) {
-	out := overviewData{analyticsBase: d.analyticsBase, Current: metrics{racers: map[int64]bool{}}}
+func (d dashboard) overview(s Reader) (overviewData, error) {
+	out := overviewData{base: d.base, Current: metrics{racers: map[int64]bool{}}}
 	if d.query.Range != "all" {
 		out.Previous = &metrics{racers: map[int64]bool{}}
 	}
@@ -364,7 +375,7 @@ func (d dashboard) bucket(t time.Time) int {
 }
 
 // Avoid holding the sole connection for a full scan of unindexed dates.
-func (d *dashboard) firstDate(s *Store) error {
+func (d *dashboard) firstDate(s Reader) error {
 	source := "SELECT rowid AS id,started_at AS us FROM race_history"
 	if d.View == "social" {
 		source = "SELECT id,created_at*1000 AS us FROM chat_messages"
@@ -393,7 +404,7 @@ func (d *dashboard) firstDate(s *Store) error {
 	return nil
 }
 
-func (d *dashboard) loadAccounts(s *Store) error {
+func (d *dashboard) loadAccounts(s Reader) error {
 	const chunk = 128
 	var cursor int64
 	for {
@@ -405,7 +416,7 @@ func (d *dashboard) loadAccounts(s *Store) error {
 		}
 		n := 0
 		for rows.Next() {
-			var u ManagedUser
+			var u user
 			var created, seen sql.NullInt64
 			if err = rows.Scan(&u.ID, &u.Username, &created, &seen); err != nil {
 				rows.Close()

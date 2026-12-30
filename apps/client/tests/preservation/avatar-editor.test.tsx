@@ -68,7 +68,7 @@ for (const mode of ["profile", "admin"] as const) {
           mode === "profile" ? (
             <ProfileDialog account={account} />
           ) : (
-            <AdminScreen onBack={vi.fn()} onAccountSaved={vi.fn()} />
+            <AdminScreen onAccessDenied={vi.fn()} onBack={vi.fn()} onAccountSaved={vi.fn()} />
           ),
         ),
       );

@@ -1,13 +1,32 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
-import { adminAPI } from "@/transport/account";
-import type { AnalyticsData, Filters, View, Rank } from "./types";
-import { Health, Players, Player, Social } from "./Details";
-import { EngagementReport } from "./Engagement";
-import { Summary } from "./Metrics";
-import { CsvExport } from "./CsvExport";
-import "./Analytics.css";
 
+import { adminAPI, type AnalyticsData, type Mode, type Rank } from "@/transport/account";
+import {
+  adminButton,
+  adminInput,
+  adminBack,
+  adminEmpty,
+  adminError,
+  adminHeader,
+} from "@/lib/uiUtils";
+import { downloadAnalyticsCsv } from "@/lib/analyticsCsv";
+import { Health, Players, Player, Social } from "./AnalyticsDetails";
+import { EngagementReport, Summary } from "./AnalyticsCharts";
+
+type Selection = {
+  range: "today" | "7d" | "30d" | "all" | "custom";
+  from: string;
+  to: string;
+  mode: "all" | Mode;
+  opponent: "all" | "pvp" | "bots";
+  admins: boolean;
+};
+
+type View = AnalyticsData["view"];
+type FailureHandler = (error: unknown) => void;
+
+const filterLabel = "grid gap-1 text-sm text-neutral-300 max-md:min-w-0 max-md:flex-auto";
 const tabs = {
   overview: "Overview",
   engagement: "Engagement",
@@ -15,7 +34,7 @@ const tabs = {
   players: "Players",
   social: "Social",
 };
-const defaults: Omit<Filters, "zone"> = {
+const defaults: Selection = {
   range: "7d",
   from: "",
   to: "",
@@ -23,7 +42,6 @@ const defaults: Omit<Filters, "zone"> = {
   opponent: "all",
   admins: false,
 };
-type Selection = typeof defaults;
 
 function FilterBar({
   filters,
@@ -37,12 +55,13 @@ function FilterBar({
   reset: () => void;
 }) {
   return (
-    <div className="analytics-filters">
-      <label>
+    <div className="flex flex-wrap items-end gap-3 border-b border-neutral-700 py-5">
+      <label className={filterLabel}>
         Date range
         <select
+          className={adminInput}
           value={filters.range}
-          onChange={(e) => change({ range: e.target.value as Filters["range"] })}
+          onChange={(e) => change({ range: e.target.value as Selection["range"] })}
         >
           <option value="today">Today</option>
           <option value="7d">7D</option>
@@ -53,17 +72,19 @@ function FilterBar({
       </label>
       {filters.range === "custom" && (
         <>
-          <label>
+          <label className={filterLabel}>
             From
             <input
+              className={adminInput}
               type="date"
               value={filters.from}
               onChange={(e) => change({ from: e.target.value })}
             />
           </label>
-          <label>
+          <label className={filterLabel}>
             To
             <input
+              className={adminInput}
               type="date"
               value={filters.to}
               onChange={(e) => change({ to: e.target.value })}
@@ -73,22 +94,24 @@ function FilterBar({
       )}
       {!social && (
         <>
-          <label>
+          <label className={filterLabel}>
             Mode
             <select
+              className={adminInput}
               value={filters.mode}
-              onChange={(e) => change({ mode: e.target.value as Filters["mode"] })}
+              onChange={(e) => change({ mode: e.target.value as Selection["mode"] })}
             >
               <option value="all">All modes</option>
               <option value="drag-race">Drag Race</option>
               <option value="road-rage">Road Rage</option>
             </select>
           </label>
-          <label>
+          <label className={filterLabel}>
             Opponent
             <select
+              className={adminInput}
               value={filters.opponent}
-              onChange={(e) => change({ opponent: e.target.value as Filters["opponent"] })}
+              onChange={(e) => change({ opponent: e.target.value as Selection["opponent"] })}
             >
               <option value="all">All</option>
               <option value="pvp">PvP</option>
@@ -97,15 +120,16 @@ function FilterBar({
           </label>
         </>
       )}
-      <label className="analytics-toggle">
+      <label className="flex min-h-11 items-center gap-2 text-sm text-white">
         <input
+          className="size-4 accent-blue-200"
           type="checkbox"
           checked={filters.admins}
           onChange={(e) => change({ admins: e.target.checked })}
         />{" "}
         Include admins
       </label>
-      <button className="admin-text-button" onClick={reset}>
+      <button className={`${adminBack} ml-auto underline underline-offset-4`} onClick={reset}>
         Reset filters
       </button>
     </div>
@@ -135,10 +159,12 @@ function read(cache: Cache, query: string) {
 }
 
 function Report({
+  onFailure,
   query,
   cache,
   children,
 }: {
+  onFailure: FailureHandler;
   query: string;
   cache: Cache;
   children: (data: AnalyticsData) => ReactNode;
@@ -153,6 +179,7 @@ function Report({
         if (active) setResult(response);
       },
       (failure) => {
+        onFailure(failure);
         if (active)
           setError(failure instanceof Error ? failure.message : "Unable to load analytics");
       },
@@ -160,7 +187,7 @@ function Report({
     return () => {
       active = false;
     };
-  }, [query, cache, attempt]);
+  }, [query, cache, attempt, onFailure]);
   const refresh = () => {
     cache.delete(query);
     setResult(undefined);
@@ -169,26 +196,34 @@ function Report({
   };
   return (
     <>
-      <div className="analytics-actions">
+      <div className="my-4 flex flex-wrap items-center gap-2 md:justify-end">
         {result && (
-          <span>
+          <span className="mr-auto text-sm text-neutral-400 max-md:w-full">
             Last updated {new Date(result.at).toLocaleTimeString()} · {result.data.zone}
           </span>
         )}
-        <button className="admin-button" disabled={!result && !error} onClick={refresh}>
+        <button className={adminButton} disabled={!result && !error} onClick={refresh}>
           <RefreshCw size={15} />
           Refresh
         </button>
-        {result && <CsvExport data={result.data} />}
+        {result && (
+          <button
+            type="button"
+            className={adminButton}
+            onClick={() => downloadAnalyticsCsv(result.data)}
+          >
+            Export CSV
+          </button>
+        )}
       </div>
       {error ? (
-        <p className="admin-error" role="alert">
+        <p className={adminError} role="alert">
           {error}
         </p>
       ) : result ? (
         children(result.data)
       ) : (
-        <p className="admin-empty" role="status">
+        <p className={adminEmpty} role="status">
           Loading analytics…
         </p>
       )}
@@ -196,7 +231,13 @@ function Report({
   );
 }
 
-export default function Analytics({ active }: { active: boolean }) {
+export default function Analytics({
+  active,
+  onFailure,
+}: {
+  active: boolean;
+  onFailure: FailureHandler;
+}) {
   const [cache] = useState<Cache>(() => new Map());
   const [view, setView] = useState<View>("overview");
   const [filters, setFilters] = useState(defaults);
@@ -232,15 +273,17 @@ export default function Analytics({ active }: { active: boolean }) {
   if (view === "player") params.set("page", String(page));
   const query = (view === "player" ? "players/" + player : view) + "?" + params;
   return (
-    <section className="analytics">
-      <header className="admin-header">
-        <h1>Analytics</h1>
+    <section className="pb-18 tabular-nums">
+      <header className={adminHeader}>
+        <h1 className="flex items-center gap-3 font-sans text-2xl font-semibold tracking-tight md:text-3xl">
+          Analytics
+        </h1>
       </header>
-      <nav aria-label="Analytics views">
+      <nav className="flex flex-wrap items-center gap-2" aria-label="Analytics views">
         {Object.entries(tabs).map(([key, label]) => (
           <button
             key={key}
-            className="admin-button"
+            className={`${adminButton} aria-pressed:bg-blue-200! aria-pressed:text-blue-950 aria-pressed:font-bold aria-pressed:enabled:hover:bg-blue-100!`}
             aria-pressed={view === key || (view === "player" && key === "players")}
             onClick={() => setView(key as View)}
           >
@@ -262,7 +305,7 @@ export default function Analytics({ active }: { active: boolean }) {
       {range === "custom" && (!from || !to || from > to) ? (
         <p role="status">Select a start and end date in order.</p>
       ) : (
-        <Report key={query} query={query} cache={cache}>
+        <Report key={query} query={query} cache={cache} onFailure={onFailure}>
           {(data) => {
             switch (data.view) {
               case "overview":

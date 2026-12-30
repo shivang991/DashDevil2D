@@ -1,4 +1,4 @@
-package accounts
+package analytics
 
 import (
 	"database/sql"
@@ -78,13 +78,13 @@ func (r racer) score(rank string) float64 {
 }
 
 type playersData struct {
-	analyticsBase
+	base
 	Rank    string   `json:"rank"`
 	Players []*racer `json:"players"`
 }
 
-func (d dashboard) players(s *Store) (playersData, error) {
-	out := playersData{analyticsBase: d.analyticsBase, Rank: d.query.Rank, Players: []*racer{}}
+func (d dashboard) players(s Reader) (playersData, error) {
+	out := playersData{base: d.base, Rank: d.query.Rank, Players: []*racer{}}
 	if out.Rank == "" {
 		out.Rank = "races"
 	}
@@ -139,7 +139,7 @@ type historyItem struct {
 	micro    int64
 }
 type playerData struct {
-	analyticsBase
+	base
 	racer
 	CreatedAt *int64          `json:"createdAt"`
 	LastSeen  *int64          `json:"lastSeen"`
@@ -161,12 +161,12 @@ func millis(t *time.Time) *int64 {
 	ms := t.UnixMilli()
 	return &ms
 }
-func (d dashboard) player(s *Store) (playerData, error) {
+func (d dashboard) player(s Reader) (playerData, error) {
 	u, ok := d.users[d.query.PlayerID]
 	if !ok {
 		return playerData{}, sql.ErrNoRows
 	}
-	out := playerData{analyticsBase: d.analyticsBase, racer: racer{ID: u.ID, Name: u.Username},
+	out := playerData{base: d.base, racer: racer{ID: u.ID, Name: u.Username},
 		CreatedAt: millis(u.CreatedAt), LastSeen: millis(u.LastSeenAt), Page: max(1, d.query.Page),
 		Modes: map[string]int{"drag-race": 0, "road-rage": 0}, Series: make([]activityPoint, len(d.dates)),
 		Opponents: []opponentCount{}, History: []historyItem{}}

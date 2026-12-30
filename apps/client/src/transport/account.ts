@@ -1,4 +1,3 @@
-import type { AnalyticsData } from "../analytics/types";
 import type { ConnectionOptions } from "../game/multiplayer/PairedConnection";
 
 export interface Account {
@@ -32,15 +31,13 @@ async function request<T>(path: string, body?: object): Promise<T> {
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(10000),
   });
-  if (path.startsWith("/admin/") && (response.status === 401 || response.status === 403)) {
-    window.dispatchEvent(new Event("dashdevil-admin-denied"));
-    window.dispatchEvent(new Event("dashdevil-session-expired"));
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new AccountError(body?.error ?? "Request failed. Try again", response.status);
   }
   if (!response.headers.get("content-type")?.includes("application/json"))
     throw new Error("Login unavailable. Try again shortly");
   const result = await response.json();
-  if (!response.ok)
-    throw new AccountError(result.error ?? "Request failed. Try again", response.status);
   return result as T;
 }
 export interface RaceHistoryEntry {
@@ -79,6 +76,96 @@ export interface ManagedUser extends Omit<Account, "expires"> {
   createdAt: string | null;
   lastSeenAt: string | null;
 }
+
+export type Mode = "drag-race" | "road-rage";
+export type Rank = "races" | "wins" | "winRate" | "duration";
+// Absolute timestamps are Unix milliseconds. Rates are fractions. Durations are seconds.
+type Base = { group: "hour" | "day" | "week" | "month"; zone: string };
+export type Metrics = {
+  accounts: number;
+  active: number;
+  registrations: number;
+  races: number;
+  completion: number | null;
+  averageDuration: number | null;
+};
+export type Overview = Base & {
+  view: "overview";
+  current: Metrics;
+  previous: Metrics | null;
+  seen: { day: number; week: number; month: number };
+};
+export type Engagement = Base & {
+  view: "engagement";
+  series: {
+    at: number;
+    active: number;
+    races: number;
+    newRacers: number;
+    returning: number;
+    registrations: number;
+    perRacer: number | null;
+  }[];
+  retention: { day: number; eligible: number; returned: number }[];
+  modes: Record<Mode, number>;
+  pvp: number;
+  bots: number;
+  botWinRate: number | null;
+  heatmap: { weekday: number; hour: number; races: number }[];
+};
+export type Endings = {
+  normal: number;
+  forfeits: number;
+  abandoned: number;
+  pending: number;
+  completion: number | null;
+};
+export type Health = Base &
+  Endings & {
+    view: "health";
+    reasons: Record<string, number>;
+    series: ({ at: number } & Endings)[];
+  };
+export type Performance = {
+  races: number;
+  wins: number;
+  losses: number;
+  ties: number;
+  winRate: number | null;
+};
+export type Racer = Performance & { id: number; name: string; duration: number | null };
+export type Players = Base & { view: "players"; rank: Rank; players: Racer[] };
+export type Player = Base &
+  Racer & {
+    view: "player";
+    createdAt: number | null;
+    lastSeen: number | null;
+    forfeits: number;
+    series: { at: number; races: number }[];
+    modes: Record<Mode, number>;
+    pvp: Performance;
+    bots: Performance;
+    opponents: { name: string; races: number }[];
+    page: number;
+    total: number;
+    history: {
+      at: number;
+      mode: Mode;
+      opponent: string;
+      result: string;
+      duration: number | null;
+    }[];
+  };
+export type SocialCounts = {
+  messages: number;
+  senders: number;
+  challenges: number;
+  acceptance: number | null;
+};
+export type Social = Base &
+  SocialCounts & { view: "social"; series: ({ at: number } & SocialCounts)[] };
+export type AnalyticsData = Overview | Engagement | Health | Players | Player | Social;
+
 export const adminAPI = {
   analytics: (query: string) => request<AnalyticsData>(`/admin/analytics/${query}`),
   users: () => request<{ users: ManagedUser[] }>("/admin/users"),

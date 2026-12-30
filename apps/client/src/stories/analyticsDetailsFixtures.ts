@@ -1,4 +1,4 @@
-import type { Health, Racer, Player } from "../analytics/types";
+import type { Health, Racer, Player } from "@/transport/account";
 const base = { zone: "UTC", group: "day" } as const;
 const at = Date.UTC(2026, 9, 5);
 const totals = { normal: 6, forfeits: 1, abandoned: 3, pending: 2, completion: 0.6 };

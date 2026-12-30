@@ -1,10 +1,10 @@
 # Admin analytics verification
 
-See the [API and fixture guide](../apps/server/accounts/analytics.md) for filter and counting rules.
+Run `go test ./analytics ./accounthttp -run 'TestDashboard|TestAdminAnalyticsAccess'` from `apps/server` to verify counts, filters and access.
 
 ## Performance
 
-Apple M2, Go 1.27.4, file-backed SQLite with WAL and one connection. Each run seeds 5,000 accounts, 100,000 two-seat rounds over about 694 days and 100,000 messages including 20,000 challenges. The table shows mean milliseconds per Store call across three iterations, excluding seeding, HTTP, JSON encoding and browser rendering.
+Apple M2, Go 1.27.4, file-backed SQLite with WAL and one connection. Each run seeds 5,000 accounts, 100,000 two-seat rounds over about 694 days and 100,000 messages including 20,000 challenges. The table shows mean milliseconds per analytics read across three iterations, excluding seeding, HTTP, JSON encoding and browser rendering.
 
 | View           |    7D | All time |
 | -------------- | ----: | -------: |
@@ -20,8 +20,8 @@ Engagement reads earlier starts even for 7D to find each racer's first recorded 
 Run from `apps/server`.
 
 ```sh
-go test ./accounts -run '^$' -bench 'BenchmarkAnalytics/(7d|all)' -benchtime=3x
-go test ./accounts -run '^$' -bench 'BenchmarkAnalytics/concurrent' -benchtime=200x
+go test ./analytics -run '^$' -bench 'BenchmarkAnalytics/(7d|all)' -benchtime=3x
+go test ./analytics -run '^$' -bench 'BenchmarkAnalytics/concurrent' -benchtime=200x
 ```
 
 ## Browser checks

@@ -1,21 +1,18 @@
-package accounts
+package analytics_test
 
 import (
 	"fmt"
-	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/shivang991/DashDevil2D/apps/server/analytics"
 )
 
 // BenchmarkAnalytics uses the production connection limit and file-backed WAL.
 func BenchmarkAnalytics(b *testing.B) {
-	s, err := Open(filepath.Join(b.TempDir(), "bench.sqlite"))
-	if err != nil {
-		b.Fatal(err)
-	}
-	defer s.Close()
+	s := newFixture(b)
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
-	_, err = s.db.Exec(`
+	_, err := s.seed.Exec(`
  CREATE TEMP TABLE sequence(n INTEGER PRIMARY KEY);
  INSERT INTO sequence WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<100000) SELECT n FROM seq;
  INSERT INTO accounts(id,username,password_hash) SELECT n,'Driver'||n,'unused' FROM sequence WHERE n<=5000;
@@ -33,13 +30,13 @@ func BenchmarkAnalytics(b *testing.B) {
 	}
 	for _, period := range []string{"7d", "all"} {
 		for _, view := range []string{"overview", "engagement", "health", "players", "player", "social"} {
-			q := AnalyticsQuery{View: view, Range: period, TimeZone: "America/New_York"}
+			q := analytics.Query{View: view, Range: period, TimeZone: "America/New_York"}
 			if view == "player" {
 				q.PlayerID = 1
 			}
 			b.Run(period+"/"+view, func(b *testing.B) {
 				for b.Loop() {
-					if _, err := s.Analytics(q, now); err != nil {
+					if _, err := s.Analytics().Read(q, now); err != nil {
 						b.Fatal(err)
 					}
 				}
@@ -59,7 +56,7 @@ func BenchmarkAnalytics(b *testing.B) {
 							return
 						default:
 						}
-						if _, err := s.Analytics(AnalyticsQuery{View: "engagement", Range: "all", TimeZone: "America/New_York"}, now); err != nil {
+						if _, err := s.Analytics().Read(analytics.Query{View: "engagement", Range: "all", TimeZone: "America/New_York"}, now); err != nil {
 							b.Error(err)
 							return
 						}

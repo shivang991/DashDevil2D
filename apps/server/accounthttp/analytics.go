@@ -6,7 +6,7 @@ import (
 	"strconv"
 
 	fiber "github.com/gofiber/fiber/v2"
-	"github.com/shivang991/DashDevil2D/apps/server/accounts"
+	"github.com/shivang991/DashDevil2D/apps/server/analytics"
 )
 
 func (s *Server) analyticsRoutes() {
@@ -19,7 +19,7 @@ func (s *Server) analyticsRoutes() {
 
 func (s *Server) analytics(c *fiber.Ctx, view string) error {
 	c.Set("Cache-Control", "no-store")
-	q := accounts.AnalyticsQuery{View: view, Range: c.Query("range", "7d"), TimeZone: c.Query("zone", "UTC"),
+	q := analytics.Query{View: view, Range: c.Query("range", "7d"), TimeZone: c.Query("zone", "UTC"),
 		From: c.Query("from"), To: c.Query("to"), Mode: c.Query("mode", "all"), Opponent: c.Query("opponent", "all"),
 		Rank: c.Query("rank", "races")}
 	admins := c.Query("admins", "false")
@@ -36,9 +36,9 @@ func (s *Server) analytics(c *fiber.Ctx, view string) error {
 		q.PlayerID = id
 		q.Page = page
 	}
-	result, err := s.config.Accounts.Analytics(q, s.config.Now())
+	result, err := s.config.Accounts.Analytics().Read(q, s.config.Now())
 	switch {
-	case errors.Is(err, accounts.ErrAnalyticsQuery):
+	case errors.Is(err, analytics.ErrQuery):
 		return accountError(c, 400, "Invalid analytics filters")
 	case errors.Is(err, sql.ErrNoRows):
 		return accountError(c, 404, "Player unavailable")

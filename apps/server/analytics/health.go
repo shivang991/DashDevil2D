@@ -1,4 +1,4 @@
-package accounts
+package analytics
 
 type endings struct {
 	Normal     int      `json:"normal"`
@@ -27,14 +27,14 @@ type healthPoint struct {
 	endings
 }
 type healthData struct {
-	analyticsBase
+	base
 	endings
 	Reasons map[string]int `json:"reasons"`
 	Series  []healthPoint  `json:"series"`
 }
 
-func (d dashboard) health(s *Store) (healthData, error) {
-	out := healthData{analyticsBase: d.analyticsBase, Reasons: map[string]int{}, Series: make([]healthPoint, len(d.dates))}
+func (d dashboard) health(s Reader) (healthData, error) {
+	out := healthData{base: d.base, Reasons: map[string]int{}, Series: make([]healthPoint, len(d.dates))}
 	for i, t := range d.dates {
 		out.Series[i].At = t.UnixMilli()
 	}

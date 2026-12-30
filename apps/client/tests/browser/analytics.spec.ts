@@ -90,3 +90,16 @@ test("access loss clears previously cached analytics and another admin fetches f
   await page.getByRole("button", { name: "Analytics", exact: true }).click();
   await expect(page.getByText("77", { exact: true })).toBeVisible();
 });
+
+test("analytics denial hides admin data even if the account refresh fails", async ({ page }) => {
+  await openAnalytics(page);
+  await page.route("**/api/account/admin/analytics/overview**", (route) =>
+    route.fulfill({ status: 401, body: "Unauthorized" }),
+  );
+  await page.route("**/api/account", (route) => route.abort());
+  const refresh = page.waitForRequest("**/api/account");
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await refresh;
+  await expect(page.getByRole("button", { name: "Analytics", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Admin", exact: true })).toHaveCount(0);
+});

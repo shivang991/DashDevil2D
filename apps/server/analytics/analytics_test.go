@@ -1,24 +1,45 @@
-package accounts
+package analytics_test
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/shivang991/DashDevil2D/apps/server/accounts"
+	"github.com/shivang991/DashDevil2D/apps/server/analytics"
 )
 
 // Sunday of the US spring-forward change, 15:00 local.
 var dashboardNow = time.Date(2026, 3, 8, 19, 0, 0, 0, time.UTC)
 
-func dashboardStore(t *testing.T) *Store {
+type fixture struct {
+	*accounts.Store
+	seed *sql.DB
+}
+
+func newFixture(t testing.TB) *fixture {
 	t.Helper()
-	s, err := Open(filepath.Join(t.TempDir(), "data.sqlite"))
+	path := filepath.Join(t.TempDir(), "data.sqlite")
+	s, err := accounts.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	_, err = s.db.Exec(`
+	seed, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { seed.Close() })
+	return &fixture{s, seed}
+}
+
+func dashboardStore(t *testing.T) *fixture {
+	t.Helper()
+	s := newFixture(t)
+	_, err := s.seed.Exec(`
  INSERT INTO accounts(id,username,password_hash,admin) VALUES (1,'Admin','',1),(2,'Red','',0),(3,'Blue','',0),(4,'Grey','',0);
  INSERT INTO account_activity(account_id,created_at,last_seen_at) VALUES (1,0,NULL),(2,unixepoch('2026-03-08 05:00'),unixepoch('2026-03-07 19:00')),(3,unixepoch('2026-03-07 18:00'),unixepoch('2026-03-03')),(4,NULL,NULL)`)
 	if err != nil {
@@ -26,7 +47,7 @@ func dashboardStore(t *testing.T) *Store {
 	}
 	return s
 }
-func dashboardRace(t *testing.T, s *Store, id, start string, a, b int64, final *RaceFinal) {
+func dashboardRace(t *testing.T, s *fixture, id, start string, a, b int64, final *accounts.RaceFinal) {
 	t.Helper()
 	at, err := time.Parse("2006-01-02 15:04", start)
 	if err != nil {
@@ -41,9 +62,9 @@ func dashboardRace(t *testing.T, s *Store, id, start string, a, b int64, final *
 		}
 	}
 }
-func assertDashboard(t *testing.T, s *Store, q AnalyticsQuery, want string) {
+func assertDashboard(t *testing.T, s *fixture, q analytics.Query, want string) {
 	t.Helper()
-	result, err := s.Analytics(q, dashboardNow)
+	result, err := s.Analytics().Read(q, dashboardNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,10 +89,10 @@ func TestDashboardOverviewLocalPeriods(t *testing.T) {
 	s := dashboardStore(t)
 	dashboardRace(t, s, "previous", "2026-03-07 19:59", 2, 2, nil)
 	dashboardRace(t, s, "cutoff", "2026-03-07 20:00", 2, 3, nil)
-	dashboardRace(t, s, "mixed", "2026-03-08 05:00", 1, 2, &RaceFinal{DurationUs: 1250000})
-	dashboardRace(t, s, "deleted", "2026-03-08 06:00", 0, 0, &RaceFinal{DurationUs: 750000, Outcome: 3, Reason: 6})
+	dashboardRace(t, s, "mixed", "2026-03-08 05:00", 1, 2, &accounts.RaceFinal{DurationUs: 1250000})
+	dashboardRace(t, s, "deleted", "2026-03-08 06:00", 0, 0, &accounts.RaceFinal{DurationUs: 750000, Outcome: 3, Reason: 6})
 	dashboardRace(t, s, "admin", "2026-03-08 07:00", 1, 1, nil)
-	assertDashboard(t, s, AnalyticsQuery{View: "overview", Range: "today", TimeZone: "America/New_York"}, `{
+	assertDashboard(t, s, analytics.Query{View: "overview", Range: "today", TimeZone: "America/New_York"}, `{
  "view":"overview","group":"hour","zone":"America/New_York",
  "current":{"accounts":3,"active":1,"registrations":1,"races":2,"completion":0.5,"averageDuration":1},
  "previous":{"accounts":2,"active":1,"registrations":1,"races":1,"completion":null,"averageDuration":null},
@@ -84,11 +105,11 @@ func TestDashboardHealthAndDateGrouping(t *testing.T) {
 	if err := s.RecoverRaces(dashboardNow); err != nil {
 		t.Fatal(err)
 	}
-	dashboardRace(t, s, "lag", "2026-03-07 06:00", 3, 2, &RaceFinal{Outcome: 3, Reason: 6})
-	dashboardRace(t, s, "normal", "2026-03-08 01:00", 3, 2, &RaceFinal{})
-	dashboardRace(t, s, "leave", "2026-03-08 03:00", 2, 3, &RaceFinal{Outcome: 1, Reason: 3})
+	dashboardRace(t, s, "lag", "2026-03-07 06:00", 3, 2, &accounts.RaceFinal{Outcome: 3, Reason: 6})
+	dashboardRace(t, s, "normal", "2026-03-08 01:00", 3, 2, &accounts.RaceFinal{})
+	dashboardRace(t, s, "leave", "2026-03-08 03:00", 2, 3, &accounts.RaceFinal{Outcome: 1, Reason: 3})
 	dashboardRace(t, s, "pending", "2026-03-08 04:00", 2, 3, nil)
-	assertDashboard(t, s, AnalyticsQuery{View: "health", Range: "custom", From: "2026-03-07", To: "2026-03-08", Mode: "all", Opponent: "pvp"}, `{
+	assertDashboard(t, s, analytics.Query{View: "health", Range: "custom", From: "2026-03-07", To: "2026-03-08", Mode: "all", Opponent: "pvp"}, `{
  "view":"health","zone":"UTC","group":"day","normal":1,"forfeits":1,"pending":1,"abandoned":2,"completion":0.25,
  "reasons":{"Server restart":1,"Server lag":1,"Explicit leave":1,"Finish":1},
  "series":[{"at":1772841600000,"normal":0,"forfeits":0,"abandoned":2,"pending":0,"completion":0},
@@ -97,7 +118,7 @@ func TestDashboardHealthAndDateGrouping(t *testing.T) {
 
 func TestDashboardSocialCountsBySendDate(t *testing.T) {
 	s := dashboardStore(t)
-	_, err := s.db.Exec(`
+	_, err := s.seed.Exec(`
  INSERT INTO chat_messages(id,sender,recipient,text,request_key,created_at) VALUES
  (1,1,2,'private','a',1772841600000),
  (2,2,1,'private','a',1772841600001),
@@ -109,7 +130,7 @@ func TestDashboardSocialCountsBySendDate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertDashboard(t, s, AnalyticsQuery{View: "social", Range: "custom", From: "2026-03-07", To: "2026-03-07", Mode: "road-rage", Opponent: "bots"}, `{
+	assertDashboard(t, s, analytics.Query{View: "social", Range: "custom", From: "2026-03-07", To: "2026-03-07", Mode: "road-rage", Opponent: "bots"}, `{
  "view":"social","zone":"UTC","group":"day","messages":2,"senders":1,"challenges":2,"acceptance":0.5,
  "series":[{"at":1772841600000,"messages":2,"senders":1,"challenges":2,"acceptance":0.5}]}`)
 }
@@ -120,14 +141,14 @@ func TestDashboardEngagementExactDays(t *testing.T) {
 	dashboardRace(t, s, "start", "2026-02-28 23:50", 2, 3, nil)
 	dashboardRace(t, s, "tomorrow", "2026-03-01 00:01", 2, 3, nil)
 	dashboardRace(t, s, "day-7", "2026-03-07 01:01", 2, 2, nil)
-	err := s.StartRaceWithParticipants("bot", "road-rage", time.Date(2026, 2, 28, 23, 55, 0, 0, time.UTC), [2]RaceParticipant{{BotName: "Pace"}, {AccountID: 2}})
+	err := s.StartRaceWithParticipants("bot", "road-rage", time.Date(2026, 2, 28, 23, 55, 0, 0, time.UTC), [2]accounts.RaceParticipant{{BotName: "Pace"}, {AccountID: 2}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = s.FinishRace("bot", RaceFinal{Outcome: 1}); err != nil {
+	if err = s.FinishRace("bot", accounts.RaceFinal{Outcome: 1}); err != nil {
 		t.Fatal(err)
 	}
-	assertDashboard(t, s, AnalyticsQuery{View: "engagement", Range: "custom", From: "2026-02-28", To: "2026-02-28"}, `{
+	assertDashboard(t, s, analytics.Query{View: "engagement", Range: "custom", From: "2026-02-28", To: "2026-02-28"}, `{
  "view":"engagement","zone":"UTC","group":"day","modes":{"drag-race":1,"road-rage":1},"pvp":1,"bots":1,"botWinRate":1,
  "heatmap":[{"weekday":6,"hour":23,"races":2}],
  "retention":[{"day":1,"eligible":1,"returned":1},{"day":7,"eligible":1,"returned":1},{"day":30,"eligible":0,"returned":0}],
@@ -137,9 +158,9 @@ func TestDashboardEngagementExactDays(t *testing.T) {
 func TestDashboardRankAndHistory(t *testing.T) {
 	s := dashboardStore(t)
 	for i := range 20 {
-		var final *RaceFinal
+		var final *accounts.RaceFinal
 		if i < 10 {
-			final = &RaceFinal{Outcome: 0, DurationUs: 500000}
+			final = &accounts.RaceFinal{Outcome: 0, DurationUs: 500000}
 			if i == 0 {
 				final.Outcome = 1
 				final.Reason = 4
@@ -150,8 +171,8 @@ func TestDashboardRankAndHistory(t *testing.T) {
 		}
 		dashboardRace(t, s, fmt.Sprintf("race-%02d", i), "2026-03-07 00:00", 2, 3, final)
 	}
-	dashboardRace(t, s, "self", "2026-03-07 01:00", 3, 3, &RaceFinal{Outcome: 1, DurationUs: 1000000})
-	q := AnalyticsQuery{View: "players", Range: "custom", From: "2026-03-07", To: "2026-03-07", Rank: "winRate"}
+	dashboardRace(t, s, "self", "2026-03-07 01:00", 3, 3, &accounts.RaceFinal{Outcome: 1, DurationUs: 1000000})
+	q := analytics.Query{View: "players", Range: "custom", From: "2026-03-07", To: "2026-03-07", Rank: "winRate"}
 	assertDashboard(t, s, q, `{"view":"players","group":"day","zone":"UTC","rank":"winRate","players":[
  {"id":2,"name":"Red","races":20,"wins":8,"losses":1,"ties":1,"duration":5,"winRate":0.8},
  {"id":3,"name":"Blue","races":21,"wins":1,"losses":8,"ties":1,"duration":6,"winRate":0.1}]}`)
@@ -169,12 +190,12 @@ func TestDashboardRankAndHistory(t *testing.T) {
 func TestDashboardAllTimeFiltersIgnoreExcludedAdminRegistration(t *testing.T) {
 	s := dashboardStore(t)
 	for id, human := range map[string]int64{"admin": 1, "normal": 2, "deleted": 0} {
-		if err := s.StartRaceWithParticipants(id, "road-rage", dashboardNow.Add(-time.Hour), [2]RaceParticipant{{AccountID: human}, {BotName: "Bot"}}); err != nil {
+		if err := s.StartRaceWithParticipants(id, "road-rage", dashboardNow.Add(-time.Hour), [2]accounts.RaceParticipant{{AccountID: human}, {BotName: "Bot"}}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	dashboardRace(t, s, "drag", "2026-03-08 02:00", 2, 3, &RaceFinal{})
-	q := AnalyticsQuery{View: "overview", Range: "all", Mode: "road-rage", Opponent: "bots"}
+	dashboardRace(t, s, "drag", "2026-03-08 02:00", 2, 3, &accounts.RaceFinal{})
+	q := analytics.Query{View: "overview", Range: "all", Mode: "road-rage", Opponent: "bots"}
 	assertDashboard(t, s, q, `{"view":"overview","group":"day","zone":"UTC","previous":null,
  "current":{"accounts":3,"registrations":2,"races":2,"active":1,"completion":null,"averageDuration":null},
  "seen":{"day":1,"week":2,"month":2}}`)
@@ -192,8 +213,8 @@ func TestDashboardCalendarEdges(t *testing.T) {
 	dashboardRace(t, s, "first", "2026-11-01 05:30", 3, 2, nil)
 	dashboardRace(t, s, "second", "2026-11-01 06:30", 3, 2, nil)
 	now := time.Date(2026, 11, 2, 4, 59, 0, 0, time.UTC)
-	q := AnalyticsQuery{View: "health", TimeZone: "America/New_York", Range: "today"}
-	result, err := s.Analytics(q, now)
+	q := analytics.Query{View: "health", TimeZone: "America/New_York", Range: "today"}
+	result, err := s.Analytics().Read(q, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +236,7 @@ func TestDashboardCalendarEdges(t *testing.T) {
 	q.Range = "custom"
 	q.From = "2026-10-02"
 	q.To = "2026-11-01"
-	result, err = s.Analytics(q, now.Add(time.Minute))
+	result, err = s.Analytics().Read(q, now.Add(time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +254,7 @@ func TestDashboardMidnightTransition(t *testing.T) {
 	// São Paulo skipped from 23:59 to 01:00 on November 4, 2018.
 	dashboardRace(t, s, "late", "2018-11-04 02:30", 2, 3, nil)
 	dashboardRace(t, s, "early", "2018-11-05 02:30", 2, 3, nil)
-	result, err := s.Analytics(AnalyticsQuery{View: "health", Range: "custom", From: "2018-11-03", To: "2018-11-05", TimeZone: "America/Sao_Paulo"}, dashboardNow)
+	result, err := s.Analytics().Read(analytics.Query{View: "health", Range: "custom", From: "2018-11-03", To: "2018-11-05", TimeZone: "America/Sao_Paulo"}, dashboardNow)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,4 @@
-package accounts
+package analytics
 
 import "time"
 
@@ -23,7 +23,7 @@ type hourCount struct {
 	Races   int `json:"races"`
 }
 type engagementData struct {
-	analyticsBase
+	base
 	Series     []engagementPoint `json:"series"`
 	Retention  []retention       `json:"retention"`
 	Modes      map[string]int    `json:"modes"`
@@ -33,8 +33,8 @@ type engagementData struct {
 	Heatmap    []hourCount       `json:"heatmap"`
 }
 
-func (d dashboard) engagement(s *Store) (engagementData, error) {
-	out := engagementData{analyticsBase: d.analyticsBase,
+func (d dashboard) engagement(s Reader) (engagementData, error) {
+	out := engagementData{base: d.base,
 		Series: make([]engagementPoint, len(d.dates)), Retention: []retention{{Day: 1}, {Day: 7}, {Day: 30}},
 		Modes: map[string]int{"drag-race": 0, "road-rage": 0}, Heatmap: []hourCount{}}
 	for i, t := range d.dates {

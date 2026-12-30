@@ -1,4 +1,4 @@
-import type { Engagement, Overview } from "../analytics/types";
+import type { Engagement, Overview } from "@/transport/account";
 
 export const overview: Overview = {
   view: "overview",

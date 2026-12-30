@@ -1,27 +1,27 @@
 import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
-import { ModePopularity } from "./Engagement";
-import { Chart, type DateSelection } from "./Chart";
-import { Metric } from "./Metrics";
-import { duration, percent } from "./format";
-import type * as Data from "./types";
-import "./Details.css";
+import { ModePopularity, Chart, Metric, Panel, type DateSelection } from "./AnalyticsCharts";
+import { adminInput, adminPagination, adminButton, adminBack, adminEmpty } from "@/lib/uiUtils";
+import { duration, percent } from "@/lib/formatUtils";
+import type * as Data from "@/transport/account";
 
+const table = "w-full border-collapse text-right whitespace-nowrap tabular-nums";
+const row = "*:px-3 *:py-2.5 *:first:pl-0 *:first:text-left *:last:pr-0";
 export function Health({ data, onDate }: { data: Data.Health; onDate: DateSelection }) {
   const reasons = Object.entries(data.reasons).sort((a, b) => b[1] - a[1]);
   return (
     <>
-      <div className="analytics-cards">
+      <div className="my-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Metric label="Completion rate" value={percent(data.completion)} />
         <Metric label="Normal endings" value={data.normal} />
         <Metric label="Forfeits" value={data.forfeits} />
         <Metric label="Abandoned" value={data.abandoned} />
         <Metric label="Pending" value={data.pending} />
       </div>
-      <p className="analytics-note">
+      <p className="mb-5 text-sm text-neutral-400">
         Completion measures normal endings across concluded rounds. Pending rounds are excluded.
       </p>
-      <div className="analytics-grid">
+      <div className="my-4 grid grid-cols-1 gap-4 md:grid-cols-2">
         <Chart
           title="Concluded rounds"
           rows={data.series}
@@ -29,22 +29,21 @@ export function Health({ data, onDate }: { data: Data.Health; onDate: DateSelect
           onDate={onDate}
           series={{ normal: "Normal", forfeits: "Forfeits", abandoned: "Abandoned" }}
         />
-        <section className="analytics-panel">
-          <h2>Why rounds ended</h2>
+        <Panel title="Why rounds ended">
           {reasons.length === 0 ? (
-            <p className="analytics-note">No concluded rounds for these filters.</p>
+            <p className="mb-5 text-sm text-neutral-400">No concluded rounds for these filters.</p>
           ) : (
-            <div className="analytics-scroll">
-              <table aria-label="End reasons">
-                <thead>
-                  <tr>
-                    <th>Reason</th>
-                    <th>Rounds</th>
+            <div className="max-w-full overflow-x-auto">
+              <table className={table} aria-label="End reasons">
+                <thead className="border-b border-neutral-700 text-neutral-400">
+                  <tr className={row}>
+                    <th className="font-normal">Reason</th>
+                    <th className="font-normal">Rounds</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="divide-y divide-neutral-700 *:hover:bg-white/5">
                   {reasons.map(([name, count]) => (
-                    <tr key={name}>
+                    <tr className={row} key={name}>
                       <td>{name}</td>
                       <td>{count.toLocaleString()}</td>
                     </tr>
@@ -53,7 +52,7 @@ export function Health({ data, onDate }: { data: Data.Health; onDate: DateSelect
               </table>
             </div>
           )}
-        </section>
+        </Panel>
       </div>
     </>
   );
@@ -62,11 +61,11 @@ export function Health({ data, onDate }: { data: Data.Health; onDate: DateSelect
 function PerformanceColumns() {
   return (
     <>
-      <th>Races</th>
-      <th>Wins</th>
-      <th>Losses</th>
-      <th>Ties</th>
-      <th>Win rate</th>
+      <th className="font-normal">Races</th>
+      <th className="font-normal">Wins</th>
+      <th className="font-normal">Losses</th>
+      <th className="font-normal">Ties</th>
+      <th className="font-normal">Win rate</th>
     </>
   );
 }
@@ -94,13 +93,13 @@ export function Players({
   onPlayer: (id: number) => void;
 }) {
   return (
-    <section className="analytics-panel">
-      <header className="analytics-standings">
-        <h2>Leaderboard</h2>
-        <label>
+    <Panel
+      title="Leaderboard"
+      actions={
+        <label className="flex items-center gap-2.5">
           Rank by
           <select
-            className="admin-input"
+            className={adminInput}
             value={rank}
             onChange={(e) => onRank(e.target.value as Data.Rank)}
           >
@@ -110,33 +109,39 @@ export function Players({
             <option value="duration">Racing time</option>
           </select>
         </label>
-      </header>
+      }
+    >
       {rank === "winRate" && (
-        <p className="analytics-note">
+        <p className="mb-5 text-sm text-neutral-400">
           Requires at least 10 decided or tied rounds for these filters.
         </p>
       )}
       {data.players.length === 0 ? (
-        <p className="analytics-note">
+        <p className="mb-5 text-sm text-neutral-400">
           No racers qualify. Try a longer date range or reset the filters.
         </p>
       ) : (
-        <div className="analytics-scroll">
-          <table aria-label="Leaderboard">
-            <thead>
-              <tr>
-                <th>Rank</th>
-                <th className="analytics-name">Player</th>
+        <div className="max-w-full overflow-x-auto">
+          <table className={table} aria-label="Leaderboard">
+            <thead className="border-b border-neutral-700 text-neutral-400">
+              <tr className={row}>
+                <th className="font-normal">Rank</th>
+                <th className="text-left font-normal">Player</th>
                 <PerformanceColumns />
-                <th>Racing time</th>
+                <th className="font-normal">Racing time</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-neutral-700 *:hover:bg-white/5">
               {data.players.map((racer, i) => (
-                <tr key={racer.id}>
+                <tr className={row} key={racer.id}>
                   <td>{(i + 1).toLocaleString()}</td>
-                  <td className="analytics-name">
-                    <button onClick={() => onPlayer(racer.id)}>{racer.name}</button>
+                  <td className="text-left">
+                    <button
+                      className="min-h-8 cursor-pointer text-blue-200 underline-offset-4 hover:underline"
+                      onClick={() => onPlayer(racer.id)}
+                    >
+                      {racer.name}
+                    </button>
                   </td>
                   <PerformanceCells stats={racer} />
                   <td>{duration(racer.duration)}</td>
@@ -146,7 +151,7 @@ export function Players({
           </table>
         </div>
       )}
-    </section>
+    </Panel>
   );
 }
 
@@ -161,25 +166,24 @@ function RaceHistory({
 }) {
   const pages = Math.ceil(data.total / 20);
   return (
-    <section className="analytics-panel">
-      <h2>Race history</h2>
+    <Panel title="Race history">
       {data.history.length === 0 ? (
-        <p className="analytics-note">No races on this page.</p>
+        <p className="mb-5 text-sm text-neutral-400">No races on this page.</p>
       ) : (
-        <div className="analytics-scroll">
-          <table aria-label="Race history">
-            <thead>
-              <tr>
-                <th>Start time</th>
-                <th>Mode</th>
-                <th>Opponent</th>
-                <th>Result</th>
-                <th>Duration</th>
+        <div className="max-w-full overflow-x-auto">
+          <table className={table} aria-label="Race history">
+            <thead className="border-b border-neutral-700 text-neutral-400">
+              <tr className={row}>
+                <th className="font-normal">Start time</th>
+                <th className="font-normal">Mode</th>
+                <th className="font-normal">Opponent</th>
+                <th className="font-normal">Result</th>
+                <th className="font-normal">Duration</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-neutral-700 *:hover:bg-white/5">
               {data.history.map((race, i) => (
-                <tr key={i}>
+                <tr className={row} key={i}>
                   <td>{new Date(race.at).toLocaleString()}</td>
                   <td>{race.mode === "drag-race" ? "Drag Race" : "Road Rage"}</td>
                   <td>{race.opponent}</td>
@@ -192,16 +196,16 @@ function RaceHistory({
         </div>
       )}
       {(pages > 1 || page > 1) && (
-        <div className="admin-pagination">
+        <div className={adminPagination}>
           <span>
             Page {page} of {pages} · {data.total.toLocaleString()} races
           </span>
-          <div>
-            <button className="admin-button" disabled={page === 1} onClick={() => onPage(page - 1)}>
+          <div className="flex items-center gap-3 max-md:w-full max-md:justify-between">
+            <button className={adminButton} disabled={page === 1} onClick={() => onPage(page - 1)}>
               Previous
             </button>
             <button
-              className="admin-button"
+              className={adminButton}
               disabled={page >= pages}
               onClick={() => onPage(page + 1)}
             >
@@ -210,7 +214,7 @@ function RaceHistory({
           </div>
         </div>
       )}
-    </section>
+    </Panel>
   );
 }
 
@@ -234,23 +238,22 @@ export function Player({
     data.createdAt === null ? null : Math.max(0, Math.floor((now - data.createdAt) / 86400000));
   return (
     <>
-      <button className="admin-back" onClick={onBack}>
+      <button className={adminBack} onClick={onBack}>
         <ArrowLeft size={16} />
         Back to players
       </button>
-      <section className="analytics-panel">
-        <h2 className="analytics-player">{data.name}</h2>
-        <dl className="analytics-dates">
+      <Panel title={data.name}>
+        <dl className="flex flex-wrap gap-x-4 gap-y-1.5 *:flex *:flex-wrap *:gap-2">
           <div>
-            <dt>Account age</dt>
+            <dt className="text-neutral-400">Account age</dt>
             <dd>{days === null ? "—" : days + " day" + (days === 1 ? "" : "s")}</dd>
           </div>
           <div>
-            <dt>Last seen</dt>
+            <dt className="text-neutral-400">Last seen</dt>
             <dd>{data.lastSeen === null ? "—" : new Date(data.lastSeen).toLocaleString()}</dd>
           </div>
         </dl>
-        <div className="analytics-cards">
+        <div className="my-4 grid grid-cols-2 gap-3 last:mb-0 md:grid-cols-3">
           <Metric label="Wins" value={data.wins} />
           <Metric label="Losses" value={data.losses} />
           <Metric label="Ties" value={data.ties} />
@@ -258,8 +261,8 @@ export function Player({
           <Metric label="Win rate" value={percent(data.winRate)} />
           <Metric label="Racing time" value={duration(data.duration)} />
         </div>
-      </section>
-      <div className="analytics-grid">
+      </Panel>
+      <div className="my-4 grid grid-cols-1 gap-4 md:grid-cols-2">
         <Chart
           title="Race activity"
           rows={data.series}
@@ -268,45 +271,43 @@ export function Player({
           onDate={onDate}
         />
         <ModePopularity modes={data.modes} onMode={onMode} />
-        <section className="analytics-panel">
-          <h2>Performance</h2>
-          <div className="analytics-scroll">
-            <table aria-label="Performance">
-              <thead>
-                <tr>
-                  <th>Opponent</th>
+        <Panel title="Performance">
+          <div className="max-w-full overflow-x-auto">
+            <table className={table} aria-label="Performance">
+              <thead className="border-b border-neutral-700 text-neutral-400">
+                <tr className={row}>
+                  <th className="font-normal">Opponent</th>
                   <PerformanceColumns />
                 </tr>
               </thead>
-              <tbody>
-                <tr>
+              <tbody className="divide-y divide-neutral-700 *:hover:bg-white/5">
+                <tr className={row}>
                   <td>PvP</td>
                   <PerformanceCells stats={data.pvp} />
                 </tr>
-                <tr>
+                <tr className={row}>
                   <td>Bots</td>
                   <PerformanceCells stats={data.bots} />
                 </tr>
               </tbody>
             </table>
           </div>
-        </section>
-        <section className="analytics-panel">
-          <h2>Frequent opponents</h2>
+        </Panel>
+        <Panel title="Frequent opponents">
           {!data.opponents.length ? (
-            <p className="analytics-note">No named opponents for these filters.</p>
+            <p className="mb-5 text-sm text-neutral-400">No named opponents for these filters.</p>
           ) : (
-            <div className="analytics-scroll">
-              <table aria-label="Frequent opponents">
-                <thead>
-                  <tr>
-                    <th>Opponent</th>
-                    <th>Races</th>
+            <div className="max-w-full overflow-x-auto">
+              <table className={table} aria-label="Frequent opponents">
+                <thead className="border-b border-neutral-700 text-neutral-400">
+                  <tr className={row}>
+                    <th className="font-normal">Opponent</th>
+                    <th className="font-normal">Races</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="divide-y divide-neutral-700 *:hover:bg-white/5">
                   {data.opponents.slice(0, 5).map((o) => (
-                    <tr key={o.name}>
+                    <tr className={row} key={o.name}>
                       <td>{o.name}</td>
                       <td>{o.races.toLocaleString()}</td>
                     </tr>
@@ -315,7 +316,7 @@ export function Player({
               </table>
             </div>
           )}
-        </section>
+        </Panel>
       </div>
       <RaceHistory data={data} page={page} onPage={onPage} />
     </>
@@ -326,19 +327,19 @@ export function Social({ data, onDate }: { data: Data.Social; onDate: DateSelect
   const chart = { rows: data.series, group: data.group, onDate };
   return (
     <>
-      <div className="analytics-cards">
+      <div className="my-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Metric label="Messages" value={data.messages} />
         <Metric label="Unique senders" value={data.senders} />
         <Metric label="Challenges sent" value={data.challenges} />
         <Metric label="Acceptance rate" value={percent(data.acceptance)} />
       </div>
-      <p className="analytics-note">
+      <p className="mb-5 text-sm text-neutral-400">
         Message counts exclude challenges. Acceptance is grouped by challenge send date.
       </p>
       {data.messages === 0 && data.challenges === 0 ? (
-        <p className="admin-empty">No activity for these filters.</p>
+        <p className={adminEmpty}>No activity for these filters.</p>
       ) : (
-        <div className="analytics-grid">
+        <div className="my-4 grid grid-cols-1 gap-4 md:grid-cols-2">
           <Chart
             {...chart}
             title="Messaging activity"

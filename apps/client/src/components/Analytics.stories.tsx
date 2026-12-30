@@ -1,18 +1,18 @@
+import { adminShell, adminDirectory } from "@/lib/uiUtils";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, mocked, userEvent, within } from "storybook/test";
+import { expect, fn, mocked, userEvent, within } from "storybook/test";
 import { adminAPI } from "@/transport/account";
 import { overview, engagement } from "@/stories/analyticsFixtures";
-import "@/screens/AdminScreen.css";
 import Analytics from "./Analytics";
 
 const meta = {
   title: "Screens/Admin/Analytics",
   component: Analytics,
-  args: { active: true },
+  args: { active: true, onFailure: fn() },
   decorators: [
     (Story) => (
-      <main className="admin-shell">
-        <div className="admin-directory">
+      <main className={adminShell}>
+        <div className={adminDirectory}>
           <Story />
         </div>
       </main>

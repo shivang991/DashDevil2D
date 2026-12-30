@@ -1,4 +1,4 @@
-package accounts
+package analytics
 
 import (
 	"database/sql"
@@ -40,13 +40,13 @@ type socialPoint struct {
 	socialCounts
 }
 type socialData struct {
-	analyticsBase
+	base
 	socialCounts
 	Series []socialPoint `json:"series"`
 }
 
-func (d dashboard) social(s *Store) (socialData, error) {
-	out := socialData{analyticsBase: d.analyticsBase, Series: make([]socialPoint, len(d.dates))}
+func (d dashboard) social(s Reader) (socialData, error) {
+	out := socialData{base: d.base, Series: make([]socialPoint, len(d.dates))}
 	for i, t := range d.dates {
 		out.Series[i].At = t.UnixMilli()
 	}

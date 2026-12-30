@@ -1,4 +1,4 @@
-import type { AnalyticsData } from "./types";
+import type { AnalyticsData } from "@/transport/account";
 
 type Cell = string | number | null;
 
@@ -121,22 +121,15 @@ function rows(data: AnalyticsData): Cell[][] {
   return output;
 }
 
-export function CsvExport({ data }: { data: AnalyticsData }) {
-  function download() {
-    const csv =
-      rows(data)
-        .map((row) => row.map(escapeCell).join(","))
-        .join("\r\n") + "\r\n";
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "analytics-" + data.view + ".csv";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-  return (
-    <button className="admin-button" type="button" onClick={download}>
-      Export CSV
-    </button>
-  );
+export function downloadAnalyticsCsv(data: AnalyticsData) {
+  const csv =
+    rows(data)
+      .map((row) => row.map(escapeCell).join(","))
+      .join("\r\n") + "\r\n";
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "analytics-" + data.view + ".csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

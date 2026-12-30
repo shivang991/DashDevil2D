@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatShell } from "@/components/Chat";
 import { gameAudio } from "@/lib/gameAudio";
 import { MultiplayerScreen } from "@/screens/MultiplayerScreen";
@@ -46,23 +46,18 @@ function App() {
   const channel = useRef<BroadcastChannel | undefined>(undefined);
   const authEpoch = useRef(0);
   const signedIn = useRef(false);
-  useEffect(() => {
-    let disposed = false;
-    const refresh = async () => {
+  const refresh = useCallback(
+    async (deniedAdminId?: number) => {
       const epoch = ++authEpoch.current;
       try {
         const next = await accountAPI.current();
-        if (!disposed && epoch === authEpoch.current) {
+        if (epoch === authEpoch.current) {
           signedIn.current = true;
-          setAccount(next);
+          // Avoid immediately remounting a denied directory if the session still claims admin.
+          setAccount(next.id === deniedAdminId ? { ...next, admin: false } : next);
         }
       } catch (error) {
-        if (
-          !disposed &&
-          epoch === authEpoch.current &&
-          error instanceof AccountError &&
-          error.status === 401
-        ) {
+        if (epoch === authEpoch.current && error instanceof AccountError && error.status === 401) {
           if (signedIn.current) {
             signedIn.current = false;
             clearReconnectState();
@@ -72,9 +67,16 @@ function App() {
           setAccount(undefined);
         }
       } finally {
-        if (!disposed && epoch === authEpoch.current) setAuthLoaded(true);
+        if (epoch === authEpoch.current) setAuthLoaded(true);
       }
-    };
+    },
+    [navigate],
+  );
+  const onAccessDenied = useCallback(() => {
+    setAccount((current) => current && { ...current, admin: false });
+    void refresh(account?.id);
+  }, [refresh, account?.id]);
+  useEffect(() => {
     void refresh();
     const onRefresh = () => void refresh();
     window.addEventListener("focus", onRefresh);
@@ -85,13 +87,13 @@ function App() {
       channel.current.onmessage = onRefresh;
     }
     return () => {
-      disposed = true;
+      authEpoch.current += 1;
       clearInterval(interval);
       window.removeEventListener("focus", onRefresh);
       window.removeEventListener("dashdevil-session-expired", onRefresh);
       channel.current?.close();
     };
-  }, [navigate]);
+  }, [refresh]);
   async function logout() {
     await accountAPI.logout();
     authEpoch.current++;
@@ -152,6 +154,7 @@ function App() {
         />
       ) : screen === "admin" && account?.admin ? (
         <AdminScreen
+          onAccessDenied={onAccessDenied}
           onBack={() => void navigate("/", { flushSync: true })}
           onAccountSaved={(next) => {
             authEpoch.current++;

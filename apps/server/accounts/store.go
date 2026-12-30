@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/shivang991/DashDevil2D/apps/server/analytics"
 	"golang.org/x/crypto/argon2"
 	_ "modernc.org/sqlite"
 )
@@ -38,6 +39,9 @@ type Session struct {
 	Expires time.Time `json:"expires"`
 }
 type Store struct{ db *sql.DB }
+
+// Analytics shares the account connection pool without exposing write access.
+func (s *Store) Analytics() analytics.Reader { return analytics.New(s.db) }
 
 func Open(path string) (*Store, error) {
 	if path == "" {
