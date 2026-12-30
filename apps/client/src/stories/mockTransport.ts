@@ -1,6 +1,8 @@
 import { mocked } from "storybook/test";
 import { accountAPI, adminAPI, connectionOptions } from "@/transport/account";
 import { chatAPI } from "@/transport/chat";
+import { overview, engagement } from "./analyticsFixtures";
+import { health, racer, player } from "./analyticsDetailsFixtures";
 import { account, chatSnapshot, managedUsers } from "./accountFixtures";
 
 // Fresh implementations per story. All mutations remain local mock calls.
@@ -15,6 +17,30 @@ export function resetTransportMocks() {
     avatar,
   }));
   mocked(accountAPI.logout).mockResolvedValue({ ok: true });
+  mocked(adminAPI.analytics).mockImplementation(async (query) => {
+    const [view, params] = query.split("?");
+    const filters = new URLSearchParams(params);
+    if (view === "health") return health;
+    if (view === "engagement") return engagement;
+    if (view === "players")
+      return { view, zone: "UTC", group: "day", rank: "races", players: [racer] };
+    if (view.startsWith("players/")) {
+      const page = Number(filters.get("page") ?? "1");
+      return { ...player, page, history: page === 1 ? player.history : player.history.slice(-1) };
+    }
+    if (view === "social")
+      return {
+        view,
+        zone: "UTC",
+        group: "day",
+        senders: 0,
+        messages: 0,
+        challenges: 0,
+        acceptance: null,
+        series: [],
+      };
+    return overview;
+  });
   mocked(adminAPI.users).mockResolvedValue({ users: managedUsers });
   mocked(adminAPI.create).mockImplementation(async (username) => ({
     user: { ...account, username, id: 900004, admin: false, mustChangePassword: false },

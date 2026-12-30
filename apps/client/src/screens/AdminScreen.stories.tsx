@@ -7,7 +7,7 @@ import { AdminScreen } from "./AdminScreen";
 const meta = {
   title: "Screens/Admin",
   component: AdminScreen,
-  args: { onBack: fn(), onAccountSaved: fn() },
+  args: { onAccessDenied: fn(), onBack: fn(), onAccountSaved: fn() },
   beforeEach() {
     mocked(adminAPI.users).mockResolvedValue({ users: managedUsers });
   },

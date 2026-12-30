@@ -47,6 +47,11 @@
       ],
       "outputs": []
     },
+    "@dashdevil/client#lint": {
+      "cache": false,
+      "dependsOn": ["generate", "^generate", "^typecheck"],
+      "outputs": []
+    },
     "lint": {
       "dependsOn": [
         "generate",

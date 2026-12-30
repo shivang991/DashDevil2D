@@ -1,10 +1,46 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, useCallback, Suspense, useEffect, useRef, useState } from "react";
 import { AlertDialog, Dialog, DropdownMenu } from "radix-ui";
 import { ArrowLeft, ChevronDown, MoreHorizontal, Plus, RefreshCw, Search, X } from "lucide-react";
 import { AvatarEditor, type AvatarDraft } from "@/components/AvatarEditor";
 import { Avatar } from "@/components/Avatar";
-import { accountAPI, adminAPI, type Account, type ManagedUser } from "@/transport/account";
-import "./AdminScreen.css";
+import {
+  accountAPI,
+  adminAPI,
+  AccountError,
+  type Account,
+  type ManagedUser,
+} from "@/transport/account";
+import {
+  adminButton,
+  adminInput,
+  adminBack,
+  adminEmpty,
+  adminError,
+  adminShell,
+  adminDirectory,
+  adminPagination,
+  adminHeader,
+} from "@/lib/uiUtils";
+
+const tab =
+  "min-h-11 cursor-pointer border-b-2 border-transparent font-semibold text-neutral-400 hover:text-white aria-pressed:border-current aria-pressed:text-blue-200";
+const iconButton =
+  "compact-action arcade-icon inline-flex size-11 cursor-pointer items-center justify-center disabled:opacity-50";
+const primary =
+  "stepped-panel inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 whitespace-nowrap bg-blue-200 px-3.5 py-2 font-semibold text-blue-950 enabled:hover:bg-blue-100 disabled:cursor-default disabled:opacity-50";
+const destructive =
+  "stepped-panel min-h-11 cursor-pointer bg-red-700 px-3.5 py-2 text-white enabled:hover:bg-red-600 disabled:opacity-50";
+const closeButton =
+  "absolute top-5 right-5 flex size-11 cursor-pointer items-center justify-center";
+const panel =
+  "stepped-panel fixed z-51 overflow-y-auto bg-neutral-900 p-6 font-sans text-sm text-neutral-100 scheme-dark md:p-8";
+const dialog = panel + " inset-4 m-auto h-fit max-h-11/12 max-w-md";
+const menuItem =
+  "min-h-11 cursor-pointer rounded px-3 py-2.5 outline-none data-highlighted:bg-neutral-700 data-disabled:cursor-default data-disabled:opacity-40";
+const formActions = "mt-5 flex flex-wrap justify-end gap-2.5";
+const dateCell = "col-start-1 text-xs text-neutral-400 md:px-5 md:py-4 md:text-sm";
+
+const Analytics = lazy(() => import("@/components/Analytics"));
 
 const usernameHint = "3–24 letters, digits, or underscores";
 const pageSize = 20;
@@ -32,11 +68,27 @@ type Sort = "username" | "createdAt" | "lastSeenAt";
 
 export function AdminScreen({
   onBack,
+  onAccessDenied,
   onAccountSaved,
 }: {
   onBack: () => void;
+  onAccessDenied: () => void;
   onAccountSaved: (account: Account) => void;
 }) {
+  const [analytics, setAnalytics] = useState(false);
+  const [opened, setOpened] = useState(false);
+  const mounted = useRef(false);
+  const onFailure = useCallback(
+    (failure: unknown) => {
+      if (
+        mounted.current &&
+        failure instanceof AccountError &&
+        (failure.status === 401 || failure.status === 403)
+      )
+        onAccessDenied();
+    },
+    [onAccessDenied],
+  );
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
@@ -60,6 +112,7 @@ export function AdminScreen({
   const panelOrigin = useRef<HTMLButtonElement | null>(null);
   const busy = Boolean(pending);
   useEffect(() => {
+    mounted.current = true;
     let active = true;
     adminAPI
       .users()
@@ -70,16 +123,18 @@ export function AdminScreen({
         }
       })
       .catch((failure: unknown) => {
-        if (active)
-          setListError(failure instanceof Error ? failure.message : "Unable to list users");
+        if (!active) return;
+        onFailure(failure);
+        setListError(failure instanceof Error ? failure.message : "Unable to list users");
       })
       .finally(() => {
         if (active) setLoading(false);
       });
     return () => {
+      mounted.current = false;
       active = false;
     };
-  }, []);
+  }, [onFailure]);
   async function refresh() {
     setLoading(true);
     setListError("");
@@ -87,6 +142,7 @@ export function AdminScreen({
       setUsers((await adminAPI.users()).users);
       setLoaded(true);
     } catch (failure) {
+      onFailure(failure);
       setListError(failure instanceof Error ? failure.message : "Unable to list users");
     } finally {
       setLoading(false);
@@ -101,6 +157,7 @@ export function AdminScreen({
     try {
       await action();
     } catch (failure) {
+      onFailure(failure);
       setError(failure instanceof Error ? failure.message : "Request failed. Try again");
     } finally {
       inFlight.current = false;
@@ -124,19 +181,50 @@ export function AdminScreen({
   const currentPage = Math.min(page, pages - 1);
   const visible = filtered.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
   return (
-    <main className="admin-shell">
-      <div className="admin-directory">
-        <button className="admin-back" onClick={onBack} disabled={busy}>
+    <main className={adminShell}>
+      <div className={adminDirectory}>
+        <button className={adminBack} onClick={onBack} disabled={busy}>
           <ArrowLeft size={16} /> Back to game
         </button>
-        <header className="admin-header">
+        <nav aria-label="Admin" className="mt-3 flex gap-6 border-b border-neutral-700">
+          <button
+            disabled={busy}
+            className={tab}
+            aria-pressed={!analytics}
+            onClick={() => setAnalytics(false)}
+          >
+            Users
+          </button>
+          <button
+            disabled={busy}
+            className={tab}
+            aria-pressed={analytics}
+            onClick={() => {
+              setOpened(true);
+              setAnalytics(true);
+            }}
+          >
+            Analytics
+          </button>
+        </nav>
+        {opened && (
+          <Suspense fallback={<p role="status">Loading analytics…</p>}>
+            <Analytics onFailure={onFailure} active={analytics} />
+          </Suspense>
+        )}
+      </div>
+      <div className={adminDirectory} hidden={analytics}>
+        <header className={adminHeader}>
           <div>
-            <h1>
-              Users <span className="admin-count">{loaded ? users.length : "—"}</span>
+            <h1 className="flex items-center gap-3 font-sans text-2xl font-semibold tracking-tight md:text-3xl">
+              Users{" "}
+              <span className="rounded-md border border-neutral-700 px-2 py-px text-sm font-normal tracking-normal text-neutral-400">
+                {loaded ? users.length : "—"}
+              </span>
             </h1>
           </div>
           <button
-            className="admin-button admin-primary"
+            className={primary}
             disabled={busy || loading || !loaded}
             onClick={(event) => {
               panelOrigin.current = event.currentTarget;
@@ -147,31 +235,33 @@ export function AdminScreen({
             <Plus size={17} /> Create user
           </button>
         </header>
-        <p className="admin-notice" role="status">
+        <p className="mb-5 text-green-200 empty:hidden" role="status">
           {notice}
         </p>
         {secret && (
-          <section className="admin-credential" aria-label="User credential">
+          <section className="stepped-panel mb-6 bg-slate-900 p-5" aria-label="User credential">
             <div>
-              <h2>
+              <h2 className="wrap-anywhere font-sans text-base font-semibold text-neutral-100">
                 {secret.temporary ? "Temporary password" : "Password"} for {secret.username}
               </h2>
-              <p>Copy now and share manually. It cannot be revealed later.</p>
+              <p className="mt-1 text-slate-300">
+                Copy now and share manually. It cannot be revealed later.
+              </p>
             </div>
-            <div className="admin-credential-controls">
-              <label className="admin-sr-only" htmlFor="temporary-password">
+            <div className="mt-4 flex flex-wrap gap-2.5">
+              <label className="sr-only" htmlFor="temporary-password">
                 {secret.temporary ? "Temporary password" : "Password"}
               </label>
               <input
                 id="temporary-password"
-                className="admin-input admin-password"
+                className={adminInput + " min-w-0 flex-1 font-mono max-md:basis-full"}
                 readOnly
                 autoComplete="off"
                 value={secret.password}
                 onFocus={(event) => event.target.select()}
               />
               <button
-                className="admin-button"
+                className={adminButton}
                 onClick={async () => {
                   try {
                     await navigator.clipboard.writeText(secret.password);
@@ -184,7 +274,7 @@ export function AdminScreen({
                 Copy password
               </button>
               <button
-                className="admin-icon-button"
+                className={iconButton}
                 aria-label="Dismiss password"
                 onClick={() => setSecret(undefined)}
               >
@@ -194,11 +284,12 @@ export function AdminScreen({
             {copyStatus && <p role="status">{copyStatus}</p>}
           </section>
         )}
-        <div className="admin-toolbar">
-          <label className="admin-search">
-            <Search size={17} />
-            <span className="admin-sr-only">Search users</span>
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <label className="relative flex min-h-11 flex-1 items-center max-md:basis-full md:max-w-md">
+            <Search className="pointer-events-none absolute left-3 text-neutral-400" size={17} />
+            <span className="sr-only">Search users</span>
             <input
+              className="min-h-11 min-w-0 w-full bg-transparent pl-10 pr-3"
               placeholder="Search users…"
               value={query}
               onChange={(event) => {
@@ -207,9 +298,10 @@ export function AdminScreen({
               }}
             />
           </label>
-          <label className="admin-sort">
+          <label className="relative mr-auto flex items-center gap-2 text-xs text-neutral-400 md:mr-0 md:ml-auto md:text-sm">
             Sort by{" "}
             <select
+              className="appearance-none rounded bg-neutral-950 py-2.5 pr-7 pl-2 text-neutral-100"
               value={sort}
               onChange={(event) => {
                 setSort(event.target.value as Sort);
@@ -220,70 +312,77 @@ export function AdminScreen({
               <option value="createdAt">Newest created</option>
               <option value="lastSeenAt">Recently seen</option>
             </select>
-            <ChevronDown size={14} />
+            <ChevronDown className="pointer-events-none absolute right-1.5" size={14} />
           </label>
-          <button
-            className="admin-button"
-            disabled={loading || busy}
-            onClick={() => void refresh()}
-          >
+          <button className={adminButton} disabled={loading || busy} onClick={() => void refresh()}>
             <RefreshCw size={15} />
             {loading && loaded ? "Refreshing…" : "Refresh users"}
           </button>
         </div>
         {listError && (
-          <div className="admin-error" role="alert">
+          <div className={adminError} role="alert">
             {listError}{" "}
-            <button
-              className="admin-text-button"
-              disabled={loading || busy}
-              onClick={() => void refresh()}
-            >
+            <button className={adminBack} disabled={loading || busy} onClick={() => void refresh()}>
               Retry
             </button>
           </div>
         )}
-        <div className="admin-table-wrap" aria-busy={loading}>
+        <div className="stepped-panel" aria-busy={loading}>
           {loading && !loaded ? (
-            <p className="admin-empty" role="status">
+            <p className={adminEmpty} role="status">
               Loading users…
             </p>
           ) : !loaded ? (
-            <p className="admin-empty">Users couldn't be loaded. Retry to reconnect.</p>
+            <p className={adminEmpty}>Users couldn't be loaded. Retry to reconnect.</p>
           ) : (
             <>
-              <table className="admin-table">
-                <thead>
+              <table className="w-full border-collapse text-left max-md:block">
+                <thead className="border-b border-neutral-700 text-neutral-400 max-md:hidden">
                   <tr>
-                    <th scope="col">User</th>
-                    <th scope="col">Created</th>
-                    <th scope="col">
+                    <th className="px-5 py-3.5 font-normal" scope="col">
+                      User
+                    </th>
+                    <th className="px-5 py-3.5 font-normal" scope="col">
+                      Created
+                    </th>
+                    <th className="px-5 py-3.5 font-normal" scope="col">
                       Last seen{" "}
                       <span
-                        className="admin-help"
+                        className="group relative ml-1 inline-flex size-4 cursor-help items-center justify-center rounded-full border border-neutral-500 text-xs"
                         tabIndex={0}
                         aria-label="Last seen reflects observed authenticated activity, not live presence."
                       >
                         ?
-                        <span role="tooltip">
+                        <span
+                          className="absolute top-6 right-0 z-10 hidden w-60 rounded-md border border-neutral-700 bg-neutral-800 p-2.5 text-xs group-hover:block group-focus:block"
+                          role="tooltip"
+                        >
                           Last seen reflects observed authenticated activity, not live presence.
                         </span>
                       </span>
                     </th>
-                    <th scope="col">
-                      <span className="admin-sr-only">Actions</span>
+                    <th className="px-5 py-3.5 font-normal" scope="col">
+                      <span className="sr-only">Actions</span>
                     </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="divide-y divide-neutral-800 max-md:block">
                   {visible.map((user) => (
-                    <tr key={user.id}>
-                      <td className="admin-user">
+                    <tr
+                      className="max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:gap-y-2 max-md:p-4"
+                      key={user.id}
+                    >
+                      <td className="col-span-full flex min-h-11 flex-wrap items-center gap-3 text-neutral-100 max-md:mb-1.5 md:min-h-20 md:px-5 md:py-4">
                         <Avatar username={user.username} avatar={user.avatar} />
-                        <span className="admin-username">{user.username}</span>
-                        {user.admin && <span className="admin-badge">Admin</span>}
+                        <span className="wrap-anywhere">{user.username}</span>
+                        {user.admin && (
+                          <span className="rounded border border-slate-600 bg-slate-800 px-2 py-px text-xs text-blue-200">
+                            Admin
+                          </span>
+                        )}
                       </td>
-                      <td data-label="Created">
+                      <td className={dateCell}>
+                        <span className="md:hidden">Created: </span>
                         <time
                           title={exactDate(user.createdAt)}
                           dateTime={user.createdAt ?? undefined}
@@ -297,7 +396,8 @@ export function AdminScreen({
                             : "Unknown"}
                         </time>
                       </td>
-                      <td data-label="Last seen">
+                      <td className={dateCell}>
+                        <span className="md:hidden">Last seen: </span>
                         <time
                           title={exactDate(user.lastSeenAt)}
                           dateTime={user.lastSeenAt ?? undefined}
@@ -305,9 +405,9 @@ export function AdminScreen({
                           {relativeDate(user.lastSeenAt)}
                         </time>
                       </td>
-                      <td className="admin-actions">
+                      <td className="col-start-2 row-start-2 row-end-4 space-x-1.5 self-center text-right whitespace-nowrap md:px-5 md:py-4">
                         <button
-                          className="admin-button"
+                          className={adminButton}
                           aria-label={`Edit ${user.username}`}
                           disabled={busy || loading}
                           onClick={(event) => {
@@ -320,15 +420,20 @@ export function AdminScreen({
                         </button>
                         <DropdownMenu.Root>
                           <DropdownMenu.Trigger
-                            className="admin-icon-button"
+                            className={iconButton}
                             disabled={busy || loading}
                             aria-label={`More actions for ${user.username}`}
                           >
                             <MoreHorizontal size={20} />
                           </DropdownMenu.Trigger>
                           <DropdownMenu.Portal>
-                            <DropdownMenu.Content className="admin-menu" align="end" sideOffset={6}>
+                            <DropdownMenu.Content
+                              className="stepped-panel z-60 min-w-48 max-w-screen bg-neutral-800 p-1.5 font-sans text-sm text-neutral-100 shadow-lg scheme-dark"
+                              align="end"
+                              sideOffset={6}
+                            >
                               <DropdownMenu.Item
+                                className={menuItem}
                                 onSelect={() => {
                                   setError("");
                                   setConfirmation({ user, action: "reset" });
@@ -336,9 +441,9 @@ export function AdminScreen({
                               >
                                 Reset password
                               </DropdownMenu.Item>
-                              <DropdownMenu.Separator />
+                              <DropdownMenu.Separator className="my-1 h-px bg-neutral-700" />
                               <DropdownMenu.Item
-                                className="admin-danger-text"
+                                className={menuItem + " text-red-300"}
                                 disabled={user.admin}
                                 onSelect={() => {
                                   setError("");
@@ -348,7 +453,7 @@ export function AdminScreen({
                                 Delete user
                               </DropdownMenu.Item>
                               {user.admin && (
-                                <p className="admin-menu-note">
+                                <p className="max-w-48 px-3 py-1.5 text-xs text-neutral-400">
                                   The configured admin cannot be deleted.
                                 </p>
                               )}
@@ -361,8 +466,10 @@ export function AdminScreen({
                 </tbody>
               </table>
               {filtered.length === 0 && (
-                <div className="admin-empty">
-                  <h2>{users.length ? "No matching users" : "No users yet"}</h2>
+                <div className={adminEmpty}>
+                  <h2 className="wrap-anywhere font-sans text-base font-semibold text-neutral-100">
+                    {users.length ? "No matching users" : "No users yet"}
+                  </h2>
                   <p>
                     {users.length
                       ? "Try another username or clear your search."
@@ -370,7 +477,7 @@ export function AdminScreen({
                   </p>
                   {users.length > 0 && (
                     <button
-                      className="admin-button"
+                      className={adminButton}
                       onClick={() => {
                         setQuery("");
                         setPage(0);
@@ -385,15 +492,15 @@ export function AdminScreen({
           )}
         </div>
         {loaded && (
-          <footer className="admin-pagination">
+          <footer className={adminPagination}>
             <span>
               {filtered.length
                 ? `${currentPage * pageSize + 1}–${Math.min((currentPage + 1) * pageSize, filtered.length)} of ${filtered.length} users`
                 : "0 users"}
             </span>
-            <div>
+            <div className="flex items-center gap-3 max-md:w-full max-md:justify-between">
               <button
-                className="admin-button"
+                className={adminButton}
                 disabled={currentPage === 0}
                 onClick={() => setPage(currentPage - 1)}
               >
@@ -403,7 +510,7 @@ export function AdminScreen({
                 Page {currentPage + 1} of {pages}
               </span>
               <button
-                className="admin-button"
+                className={adminButton}
                 disabled={currentPage + 1 >= pages}
                 onClick={() => setPage(currentPage + 1)}
               >
@@ -420,16 +527,18 @@ export function AdminScreen({
         }}
       >
         <Dialog.Portal>
-          <Dialog.Overlay className="admin-overlay" />
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/70" />
           <Dialog.Content
-            className="admin-dialog"
+            className={dialog}
             onCloseAutoFocus={(event) => {
               event.preventDefault();
               panelOrigin.current?.focus();
             }}
           >
-            <Dialog.Title>Create user</Dialog.Title>
-            <Dialog.Description>
+            <Dialog.Title className="mr-8 font-sans text-xl font-semibold">
+              Create user
+            </Dialog.Title>
+            <Dialog.Description className="mt-1 text-neutral-400">
               Choose a password. The driver can keep it or change it later.
             </Dialog.Description>
             <CreateUserForm
@@ -451,11 +560,7 @@ export function AdminScreen({
                 })
               }
             />
-            <Dialog.Close
-              className="admin-icon-button admin-close"
-              aria-label="Close create user"
-              disabled={busy}
-            >
+            <Dialog.Close className={closeButton} aria-label="Close create user" disabled={busy}>
               <X size={20} />
             </Dialog.Close>
           </Dialog.Content>
@@ -468,16 +573,18 @@ export function AdminScreen({
         }}
       >
         <Dialog.Portal>
-          <Dialog.Overlay className="admin-overlay" />
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/70" />
           <Dialog.Content
-            className="admin-drawer"
+            className={panel + " inset-y-0 right-0 w-full max-w-md"}
             onCloseAutoFocus={(event) => {
               event.preventDefault();
               panelOrigin.current?.focus();
             }}
           >
-            <Dialog.Title>Edit user</Dialog.Title>
-            <Dialog.Description>Update {editing?.username}'s profile.</Dialog.Description>
+            <Dialog.Title className="mr-8 font-sans text-xl font-semibold">Edit user</Dialog.Title>
+            <Dialog.Description className="mt-1 text-neutral-400">
+              Update {editing?.username}'s profile.
+            </Dialog.Description>
             {editing && (
               <ProfileEditor
                 key={editing.id}
@@ -497,7 +604,8 @@ export function AdminScreen({
                     if (editing.admin) {
                       try {
                         onAccountSaved(await accountAPI.current());
-                      } catch {
+                      } catch (failure) {
+                        onFailure(failure);
                         setNotice("Profile saved. Reload to update your account details.");
                       }
                     }
@@ -505,11 +613,7 @@ export function AdminScreen({
                 }
               />
             )}
-            <Dialog.Close
-              className="admin-icon-button admin-close"
-              disabled={busy}
-              aria-label="Close editor"
-            >
+            <Dialog.Close className={closeButton} disabled={busy} aria-label="Close editor">
               <X size={20} />
             </Dialog.Close>
           </Dialog.Content>
@@ -522,12 +626,12 @@ export function AdminScreen({
         }}
       >
         <AlertDialog.Portal>
-          <AlertDialog.Overlay className="admin-overlay" />
-          <AlertDialog.Content className="admin-dialog">
-            <AlertDialog.Title>
+          <AlertDialog.Overlay className="fixed inset-0 z-50 bg-black/70" />
+          <AlertDialog.Content className={dialog}>
+            <AlertDialog.Title className="mr-8 font-sans text-xl font-semibold">
               {confirmation?.action === "delete" ? "Delete user permanently?" : "Reset password?"}
             </AlertDialog.Title>
-            <AlertDialog.Description>
+            <AlertDialog.Description className="mt-1 text-neutral-400">
               <strong>{confirmation?.user.username}</strong>:{" "}
               {confirmation?.action === "delete"
                 ? "Permanently removes this account and avatar."
@@ -535,16 +639,16 @@ export function AdminScreen({
               All devices will be logged out and multiplayer participation will end.
             </AlertDialog.Description>
             {error && (
-              <p className="admin-error" role="alert">
+              <p className={adminError} role="alert">
                 {error}
               </p>
             )}
-            <div className="admin-form-actions">
-              <AlertDialog.Cancel className="admin-button" disabled={busy}>
+            <div className={formActions}>
+              <AlertDialog.Cancel className={adminButton} disabled={busy}>
                 Cancel
               </AlertDialog.Cancel>
               <button
-                className={`admin-button ${confirmation?.action === "delete" ? "admin-destructive" : "admin-primary"}`}
+                className={confirmation?.action === "delete" ? destructive : primary}
                 disabled={busy}
                 onClick={() => {
                   if (!confirmation) return;
@@ -591,16 +695,16 @@ function CreateUserForm({
   const [password, setPassword] = useState("");
   return (
     <form
-      className="admin-form"
+      className="mt-7 flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit(username, password);
       }}
     >
-      <label>
+      <label className="flex flex-col gap-2">
         New username
         <input
-          className="admin-input"
+          className={adminInput}
           value={username}
           disabled={busy}
           required
@@ -611,13 +715,13 @@ function CreateUserForm({
           onChange={(event) => setUsername(event.target.value)}
         />
       </label>
-      <p id="create-username-hint" className="admin-hint">
+      <p id="create-username-hint" className="-mt-1.5 text-xs text-neutral-400">
         {usernameHint}
       </p>
-      <label>
+      <label className="flex flex-col gap-2">
         Password
         <input
-          className="admin-input"
+          className={adminInput}
           value={password}
           disabled={busy}
           required
@@ -630,7 +734,7 @@ function CreateUserForm({
       </label>
       <button
         type="button"
-        className="admin-button"
+        className={adminButton}
         disabled={busy}
         onClick={() => {
           // Rejection sampling avoids modulo bias while preserving leading zeros.
@@ -643,19 +747,19 @@ function CreateUserForm({
       >
         Auto Generate
       </button>
-      <p id="create-password-hint" className="admin-hint">
+      <p id="create-password-hint" className="-mt-1.5 text-xs text-neutral-400">
         At least 6 characters. Share with the driver; no password change required.
       </p>
       {error && (
-        <p className="admin-error" role="alert">
+        <p className={adminError} role="alert">
           {error}
         </p>
       )}
-      <div className="admin-form-actions">
-        <Dialog.Close className="admin-button" disabled={busy}>
+      <div className={formActions}>
+        <Dialog.Close className={adminButton} disabled={busy}>
           Cancel
         </Dialog.Close>
-        <button className="admin-button admin-primary" disabled={busy}>
+        <button className={primary} disabled={busy}>
           {busy ? "Creating…" : "Create user"}
         </button>
       </div>
@@ -682,7 +786,7 @@ function ProfileEditor({
   const [{ value: avatar, reading }, setAvatarDraft] = useState<AvatarDraft>({ reading: false });
   return (
     <form
-      className="admin-form"
+      className="mt-7 flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
         if (reading) return;
@@ -693,7 +797,7 @@ function ProfileEditor({
         onSave(username, avatar);
       }}
     >
-      <div className="admin-avatar-editor">
+      <div className="mb-4 flex flex-col items-start gap-3.5">
         <AvatarEditor
           username={username}
           avatar={user.avatar}
@@ -702,10 +806,10 @@ function ProfileEditor({
           onError={onError}
         />
       </div>
-      <label>
+      <label className="flex flex-col gap-2">
         Username
         <input
-          className="admin-input"
+          className={adminInput}
           value={username}
           disabled={busy}
           maxLength={24}
@@ -713,19 +817,19 @@ function ProfileEditor({
           onChange={(event) => setUsername(event.target.value)}
         />
       </label>
-      <p className="admin-hint" id="edit-username-hint">
+      <p className="-mt-1.5 text-xs text-neutral-400" id="edit-username-hint">
         {usernameHint}
       </p>
       {error && (
-        <p className="admin-error" role="alert">
+        <p className={adminError} role="alert">
           {error}
         </p>
       )}
-      <div className="admin-form-actions">
-        <button type="button" className="admin-button" disabled={busy} onClick={onCancel}>
+      <div className={formActions}>
+        <button type="button" className={adminButton} disabled={busy} onClick={onCancel}>
           Cancel edit
         </button>
-        <button className="admin-button admin-primary" disabled={busy || reading}>
+        <button className={primary} disabled={busy || reading}>
           {busy ? "Saving…" : "Save"}
         </button>
       </div>

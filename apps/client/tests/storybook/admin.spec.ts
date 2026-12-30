@@ -38,3 +38,9 @@ for (const width of [1280, 320]) {
     await expect(page.getByText("Driver_02", { exact: true })).toBeVisible();
   });
 }
+
+test("empty analytics stays on the selected tab", async ({ page }) => {
+  await page.goto("/iframe.html?id=screens-admin-analytics--empty&viewMode=story");
+  await page.getByRole("button", { name: "Engagement", exact: true }).click({ timeout: 5000 });
+  await expect(page.getByText("No races for these filters.")).toBeVisible();
+});

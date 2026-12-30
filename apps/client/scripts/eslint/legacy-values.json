@@ -1,0 +1,183 @@
+{
+  "src/components/Avatar.tsx": {
+    "[image-rendering:pixelated]": 1
+  },
+  "src/components/BotBadge.tsx": {
+    "text-[9px]": 1
+  },
+  "src/components/ChallengeInvitation.tsx": {
+    "leading-[1.45]": 2
+  },
+  "src/components/Chat.tsx": {
+    "[@media(max-width:600px)]": 2,
+    "h-[22px]": 1,
+    "leading-[1.45]": 2,
+    "max-h-[180px]": 1,
+    "max-w-[90%]": 1,
+    "min-h-[76px]": 1,
+    "min-w-[22px]": 1,
+    "px-[5px]": 1,
+    "rounded-[10px]": 1,
+    "rounded-[12px]": 2,
+    "rounded-[8px]": 1,
+    "shadow-[0_16px_48px_#0008]": 1,
+    "text-[10px]": 1,
+    "text-[12px]": 5,
+    "text-[13px]": 1,
+    "text-[14px]": 1,
+    "text-[15px]": 1,
+    "text-[16px]": 1,
+    "text-[18px]": 1
+  },
+  "src/components/ConnectionIndicator.tsx": {
+    "text-[#aaa9a6]": 1
+  },
+  "src/components/GameWorldView.tsx": {
+    "[@media(max-height:450px)]": 2,
+    "[container-type:size]": 1,
+    "[image-rendering:pixelated]": 3,
+    "[text-shadow:0_2px_12px_#000]": 1,
+    "aspect-[14/15]": 1,
+    "h-[min(100%,calc(min(560px,100vw_-_48px)*15/14_+_150px))]": 1,
+    "h-[var(--app-page-height,100dvh)]": 1,
+    "max-h-[600px]": 1,
+    "max-w-[608px]": 1,
+    "min-[360px]": 1,
+    "p-[clamp(10px,2vw,22px)]": 1,
+    "pb-[max(12px,env(safe-area-inset-bottom))]": 1,
+    "pt-[max(12px,env(safe-area-inset-top))]": 1,
+    "rounded-[10px]": 2,
+    "rounded-[24px]": 1,
+    "w-[min(100cqw,calc(100cqh*14/15),560px)]": 1
+  },
+  "src/components/MenuItem.tsx": {
+    "[image-rendering:pixelated]": 1
+  },
+  "src/components/RaceView.tsx": {
+    "[@media(max-height:450px)]": 1,
+    "[container-type:size]": 1,
+    "[text-shadow:0_2px_12px_#000,0_0_32px_#000]": 1,
+    "aspect-[14/15]": 1,
+    "max-h-[600px]": 1,
+    "mr-[11px]": 1,
+    "pt-[6%]": 1,
+    "rounded-[10px]": 1,
+    "text-[clamp(48px,18cqw,104px)]": 1,
+    "w-[min(100cqw,calc(100cqh*14/15),560px)]": 1
+  },
+  "src/components/RoundResult.tsx": {
+    "[place-items:end_center]": 1,
+    "bg-[#242424]": 1,
+    "border-[#d2d0ca]": 1,
+    "leading-[1.1]": 1,
+    "size-[80px]": 2,
+    "text-[#d9bc66]": 1,
+    "text-[#e2dfda]": 1,
+    "text-[10px]": 1,
+    "text-[28px]": 1
+  },
+  "src/components/TouchControls.tsx": {
+    "[-webkit-touch-callout:none]": 1,
+    "[@media(max-height:450px)]": 2,
+    "pb-[max(10px,env(safe-area-inset-bottom))]": 1,
+    "pb-[max(4px,env(safe-area-inset-bottom))]": 1,
+    "pl-[max(12px,env(safe-area-inset-left))]": 1,
+    "pr-[max(12px,env(safe-area-inset-right))]": 1,
+    "rounded-[12px]": 1,
+    "w-[60px]": 1,
+    "w-[76px]": 1
+  },
+  "src/components/ui/button.tsx": {
+    "min-h-[76px]": 1,
+    "ring-[3px]": 1,
+    "rounded-[16px]": 1,
+    "text-[16px]": 1
+  },
+  "src/components/ui/dialog.tsx": {
+    "max-h-[90dvh]": 1,
+    "w-[calc(100%-2rem)]": 1
+  },
+  "src/components/ui/loader.tsx": {
+    "animate-[loader-bounce_1s_infinite_linear]": 1,
+    "aspect-[2]": 1,
+    "w-[30px]": 1,
+    "w-[60px]": 1
+  },
+  "src/components/ui/styles.ts": {
+    "leading-[1.8]": 1,
+    "max-h-[calc(100dvh_-_76px)]": 1,
+    "rounded-[12px]": 1,
+    "rounded-[8px]": 1,
+    "shadow-[0_8px_24px_#0008]": 1,
+    "text-[11px]": 1,
+    "text-[12px]": 1,
+    "w-[min(240px,calc(100vw_-_24px))]": 1
+  },
+  "src/screens/LoginScreen.tsx": {
+    "[image-rendering:pixelated]": 1,
+    "min-h-[var(--app-page-height,100dvh)]": 1
+  },
+  "src/screens/MenuScreen.tsx": {
+    "[image-rendering:pixelated]": 1,
+    "max-w-[calc(100vw-2rem)]": 1,
+    "min-h-[var(--app-page-height,100dvh)]": 1
+  },
+  "src/screens/MultiplayerDialog.tsx": {
+    "[@media(max-width:520px)]": 3,
+    "bg-[#101010]": 1,
+    "border-[#bcbab5]": 1,
+    "leading-[1.2]": 1,
+    "max-h-[calc(100%-56px)]": 1,
+    "max-h-[calc(100dvh_-_40px)]": 1,
+    "rounded-[18px]": 1,
+    "rounded-[20px]": 1,
+    "text-[#e2dfda]": 1,
+    "text-[32px]": 1,
+    "text-[clamp(38px,8vw,54px)]": 1,
+    "top-[calc(50%-18px)]": 1,
+    "tracking-[-0.045em]": 1,
+    "w-[min(400px,calc(100%-16px))]": 1,
+    "w-[min(440px,calc(100vw_-_40px))]": 1
+  },
+  "src/screens/MultiplayerView.tsx": {
+    "[@media(max-width:520px)]": 6,
+    "[image-rendering:pixelated]": 1,
+    "border-[#f87171]": 1,
+    "gap-[clamp(18px,5vw,42px)]": 1,
+    "grid-cols-[auto_1fr]": 1,
+    "h-[min(100%,calc(min(560px,100vw_-_48px)*15/14_+_150px))]": 1,
+    "h-[min(100%,calc(min(560px,100vw_-_48px)*15/14_+_270px))]": 1,
+    "h-[var(--app-page-height,100dvh)]": 1,
+    "leading-[1.2]": 1,
+    "leading-[1.7]": 1,
+    "leading-[1.8]": 1,
+    "max-h-[min(120px,20dvh)]": 1,
+    "max-w-[600px]": 1,
+    "max-w-[608px]": 1,
+    "max-w-[640px]": 1,
+    "min-h-[120px]": 1,
+    "min-h-[152px]": 1,
+    "min-h-[154px]": 1,
+    "min-h-[70px]": 1,
+    "outline-offset-[5px]": 1,
+    "p-[clamp(10px,2vw,22px)]": 1,
+    "py-[clamp(8px,2vh,24px)]": 1,
+    "rounded-[10px]": 1,
+    "rounded-[12px]": 1,
+    "rounded-[16px]": 1,
+    "rounded-[20px]": 1,
+    "rounded-[24px]": 1,
+    "size-[18px]": 1,
+    "text-[#f87171]": 1,
+    "text-[10px]": 2,
+    "text-[11px]": 3,
+    "text-[12px]": 2,
+    "text-[144px]": 1,
+    "text-[16px]": 1,
+    "text-[23px]": 1,
+    "text-[24px]": 1,
+    "text-[9px]": 1,
+    "text-[clamp(23px,4vw,32px)]": 1,
+    "tracking-[8px]": 1
+  }
+}
