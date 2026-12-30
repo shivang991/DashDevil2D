@@ -15,7 +15,7 @@ Read a neighboring implementation and its tests. Follow the conventions of the l
 - Use Tailwind utilities and existing theme tokens. The only permitted stylesheet is `apps/client/src/index.css`. Reserve it for imports, shared tokens and global behavior. Keep component styling in markup.
 - Use standard sizes, colors and breakpoints. For example, use `p-3`, `text-sm` and `md:grid-cols-2`. Avoid arbitrary values, arbitrary properties and custom media queries. Selector variants such as `data-[state=open]:block` are fine.
 - Use inline styles only for runtime data such as a measured width or for third-party APIs that require them. Apply button and widget state changes immediately without transitions.
-- Client lint checks stylesheets and Tailwind values. Existing exceptions in `apps/client/scripts/legacy-values.json` are limited by file, value and count. Reduce counts as you replace them. Never expand the list to silence lint.
+- Client lint checks stylesheets and Tailwind values. Existing exceptions in `apps/client/scripts/eslint/legacy-values.json` are limited by file, value and count. Reduce counts as you replace them. Never expand the list to silence lint.
 
 ## Server
 

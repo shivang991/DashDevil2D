@@ -1,3 +1,4 @@
+import { styles, textParser } from './apps/client/scripts/eslint/eslint-styles.mjs'
 import js from '@eslint/js'
 import globals from 'globals'
 import reactHooks from 'eslint-plugin-react-hooks'
@@ -19,6 +20,25 @@ export default defineConfig([
       ecmaVersion: 2020,
       globals: globals.browser,
     },
+  },
+  {
+    files: ['apps/client/src/**/*.html'],
+    languageOptions: { parser: textParser },
+  },
+  {
+    files: ['apps/client/src/**/*.jsx'],
+    languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
+  },
+  {
+    files: ['apps/client/src/**/*.{ts,tsx,js,jsx,html}'],
+    plugins: { styles },
+    rules: { 'styles/tailwind-values': 'error' },
+  },
+  {
+    files: ['apps/client/scripts/eslint/legacy-values.json'],
+    languageOptions: { parser: textParser },
+    plugins: { styles },
+    rules: { 'styles/style-files': 'error' },
   },
   {
     files: ['packages/**/*.ts'],
