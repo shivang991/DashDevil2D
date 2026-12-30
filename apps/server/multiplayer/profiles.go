@@ -137,9 +137,9 @@ func (s *Server) RevokeManagedSeats(id int64, deleted bool) {
 		// Scrub queued starts and revoke seats in the same ownership turn:
 		// countdown activation cannot enqueue deleted identity between them.
 		for i := range s.historyWrites {
-			for seat, accountID := range s.historyWrites[i].accounts {
-				if accountID == id {
-					s.historyWrites[i].accounts[seat] = 0
+			for seat, participant := range s.historyWrites[i].participants {
+				if participant.AccountID == id {
+					s.historyWrites[i].participants[seat].AccountID = 0
 				}
 			}
 		}

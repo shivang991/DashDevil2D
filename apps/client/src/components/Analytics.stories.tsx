@@ -48,6 +48,15 @@ export const Empty: Story = {
             pvp: 0,
             bots: 0,
             botWinRate: null,
+            guests: {
+              races: 0,
+              completed: 0,
+              forfeits: 0,
+              disconnects: 0,
+              winRate: null,
+              averageDuration: null,
+              modes: { "drag-race": 0, "road-rage": 0 },
+            },
           };
         case "players":
           return { ...base, view: "players", rank: "races", players: [] };

@@ -132,13 +132,23 @@ test("engagement download includes buckets, retention, splits and heatmap", asyn
             newRacers: 1,
             returning: 0,
             registrations: 1,
-            perRacer: 3,
+            guestRaces: 1,
+            perRacer: 2,
           },
         ],
         modes: { "drag-race": 2, "road-rage": 1 },
         pvp: 1,
         bots: 2,
         botWinRate: 0.5,
+        guests: {
+          races: 1,
+          completed: 1,
+          forfeits: 0,
+          disconnects: 0,
+          winRate: 1,
+          averageDuration: 12,
+          modes: { "drag-race": 1, "road-rage": 0 },
+        },
         retention: [{ day: 1, eligible: 1, returned: 0 }],
         heatmap: [{ weekday: 1, hour: 14, races: 3 }],
       },
@@ -147,6 +157,7 @@ test("engagement download includes buckets, retention, splits and heatmap", asyn
   await page.getByRole("button", { name: "Engagement", exact: true }).click();
   const csv = await downloadCsv(page);
   expect(csv).toContain("2026-06-08,Races,3");
+  expect(csv).toContain("Guests,Completed,1");
   expect(csv).toContain("D1,Eligible,1");
   expect(csv).toContain("Mode,Drag Race,2");
   expect(csv).toContain("Monday 14:00,Races,3");

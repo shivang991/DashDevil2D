@@ -36,7 +36,8 @@ export const engagement: Engagement = {
       newRacers,
       returning: active - newRacers,
       registrations: i % 2,
-      perRacer: races / active,
+      guestRaces: 2,
+      perRacer: (races - 2) / active,
     };
   }),
   retention: [
@@ -48,5 +49,14 @@ export const engagement: Engagement = {
   pvp: 40,
   bots: 80,
   botWinRate: 0.625,
+  guests: {
+    races: 14,
+    completed: 12,
+    forfeits: 1,
+    disconnects: 1,
+    winRate: 0.5,
+    averageDuration: 42,
+    modes: { "drag-race": 9, "road-rage": 5 },
+  },
   heatmap: Array.from({ length: 24 }, (_, i) => ({ weekday: i % 7, hour: i, races: 5 })),
 };

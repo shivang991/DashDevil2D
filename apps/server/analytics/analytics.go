@@ -176,6 +176,7 @@ func (d *dashboard) period(s Reader) error {
 }
 
 type raceSample struct {
+	guest             bool
 	botSeat           int
 	id, mode          string
 	at                time.Time
@@ -229,11 +230,12 @@ func (d dashboard) eachRace(s Reader, from time.Time, accept func(raceSample)) e
 			args = append(args, d.query.PlayerID)
 		}
 		rows, err := s.db.Query(`SELECT h.rowid,h.id,h.mode,h.started_at,h.duration_us,h.outcome,COALESCE(h.end_reason,''),
- COALESCE(a.account_id,0),COALESCE(b.account_id,0),COALESCE(bot.name,''),COALESCE(bot.seat,-1)
+ COALESCE(a.account_id,0),COALESCE(b.account_id,0),COALESCE(bot.name,''),COALESCE(bot.seat,-1),guest.race_id IS NOT NULL
  FROM race_history h
  CROSS JOIN race_participant a ON a.race_id=h.id AND a.seat=0
  CROSS JOIN race_participant b ON b.race_id=h.id AND b.seat=1
  LEFT JOIN race_bot bot ON bot.race_id=h.id
+ LEFT JOIN race_guest guest ON guest.race_id=h.id
  WHERE h.rowid>? AND h.started_at>=? AND h.started_at<? AND (?='' OR h.mode=?)
  `+onlyPlayer+` ORDER BY h.rowid LIMIT ?`, append(args, chunk)...)
 		if err != nil {
@@ -243,7 +245,7 @@ func (d dashboard) eachRace(s Reader, from time.Time, accept func(raceSample)) e
 		for rows.Next() {
 			var r raceSample
 			var us int64
-			if err = rows.Scan(&cursor, &r.id, &r.mode, &us, &r.duration, &r.outcome, &r.reason, &r.seats[0], &r.seats[1], &r.bot, &r.botSeat); err != nil {
+			if err = rows.Scan(&cursor, &r.id, &r.mode, &us, &r.duration, &r.outcome, &r.reason, &r.seats[0], &r.seats[1], &r.bot, &r.botSeat, &r.guest); err != nil {
 				rows.Close()
 				return err
 			}

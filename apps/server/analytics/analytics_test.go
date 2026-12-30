@@ -148,11 +148,18 @@ func TestDashboardEngagementExactDays(t *testing.T) {
 	if err = s.FinishRace("bot", accounts.RaceFinal{Outcome: 1}); err != nil {
 		t.Fatal(err)
 	}
+	if err = s.StartRaceWithParticipants("guest", "drag-race", time.Date(2026, 2, 28, 23, 59, 0, 0, time.UTC), [2]accounts.RaceParticipant{{Guest: true}, {BotName: "Pace"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.FinishRace("guest", accounts.RaceFinal{Outcome: 0, DurationUs: 9000000}); err != nil {
+		t.Fatal(err)
+	}
 	assertDashboard(t, s, analytics.Query{View: "engagement", Range: "custom", From: "2026-02-28", To: "2026-02-28"}, `{
- "view":"engagement","zone":"UTC","group":"day","modes":{"drag-race":1,"road-rage":1},"pvp":1,"bots":1,"botWinRate":1,
- "heatmap":[{"weekday":6,"hour":23,"races":2}],
+ "view":"engagement","zone":"UTC","group":"day","modes":{"drag-race":2,"road-rage":1},"pvp":1,"bots":2,"botWinRate":1,
+ "guests":{"races":1,"completed":1,"forfeits":0,"disconnects":0,"winRate":1,"averageDuration":9,"modes":{"drag-race":1,"road-rage":0}},
+ "heatmap":[{"weekday":6,"hour":23,"races":3}],
  "retention":[{"day":1,"eligible":1,"returned":1},{"day":7,"eligible":1,"returned":1},{"day":30,"eligible":0,"returned":0}],
- "series":[{"at":1772236800000,"active":2,"newRacers":1,"returning":1,"registrations":0,"races":2,"perRacer":1}]}`)
+ "series":[{"at":1772236800000,"active":2,"newRacers":1,"returning":1,"registrations":0,"races":3,"guestRaces":1,"perRacer":1}]}`)
 }
 
 func TestDashboardRankAndHistory(t *testing.T) {

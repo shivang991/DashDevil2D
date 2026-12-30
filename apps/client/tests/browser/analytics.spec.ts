@@ -56,6 +56,8 @@ test("Engagement shows eligible samples and lets admins narrow by mode and chart
   );
   await openAnalytics(page);
   await page.getByRole("button", { name: "Engagement" }).click();
+  await expect(page.getByText("Guest vs bot")).toBeVisible();
+  await expect(page.getByText("Guest races over time")).toBeVisible();
   await expect(page.getByText("62.5%")).toBeVisible();
   await expect(page.getByText("12 eligible")).toBeVisible();
   await page.getByRole("button", { name: /Drag Race 91/ }).click();

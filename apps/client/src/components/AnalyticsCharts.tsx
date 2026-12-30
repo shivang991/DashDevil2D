@@ -348,6 +348,21 @@ export function EngagementReport({
           </div>
         </Panel>
       </div>
+      <div className="my-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Panel title="Guest vs bot">
+          <div className="grid grid-cols-2 gap-3">
+            <Metric label="Total races" value={data.guests.races} />
+            <Metric label="Completed" value={data.guests.completed} />
+            <Metric label="Forfeits" value={data.guests.forfeits} />
+            <Metric label="Disconnects" value={data.guests.disconnects} />
+            <Metric label="Guest win rate" value={percent(data.guests.winRate)} />
+            <Metric label="Average duration" value={duration(data.guests.averageDuration)} />
+            <Metric label="Drag Race" value={data.guests.modes["drag-race"]} />
+            <Metric label="Road Rage" value={data.guests.modes["road-rage"]} />
+          </div>
+        </Panel>
+        <Chart {...chart} title="Guest races over time" series={{ guestRaces: "Guest races" }} />
+      </div>
       <Heatmap cells={data.heatmap} />
     </>
   );
