@@ -15,7 +15,7 @@ export function MenuItem({ title, subtitle, onClick, disabled, comingSoon, icon 
       <button
         onClick={onClick}
         disabled={disabled}
-        className={`menu-row flex items-center justify-between w-full px-4 py-3 rounded-xl border text-left ${
+        className={`menu-row landscape:max-lg:min-h-16! landscape:max-lg:p-2! flex items-center justify-between w-full px-4 py-3 rounded-xl border text-left ${
           disabled
             ? "border-neutral-700 opacity-50 cursor-not-allowed"
             : "border-neutral-600 hover:border-neutral-400 hover:bg-neutral-800 cursor-pointer"
