@@ -1,5 +1,7 @@
 # Coding standards
 
+Each rule's essence is here; the longer reasoning lives in the doc it links.
+
 ## Before editing
 
 Read a neighboring implementation and its tests. Follow the conventions of the layer you are changing. Agree on shared interfaces and file ownership before dividing work among agents. Task boundaries should never determine the final directory structure.
@@ -19,7 +21,7 @@ Read a neighboring implementation and its tests. Follow the conventions of the l
 
 ## Server
 
-Group Go packages by responsibility. Keep authentication and persistence in `accounts`, analytics calculations in `analytics`, and request validation and wiring in `accounthttp`. Keep contracts and counting rules in code and tests. Avoid duplicate API guides in source directories.
+Group Go packages by responsibility. Avoid duplicate API guides in source directories.
 
 ## Integration review
 
