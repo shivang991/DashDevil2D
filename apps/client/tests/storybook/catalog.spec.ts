@@ -239,6 +239,23 @@ for (const story of ["playing-drag-race", "playing-road-rage"]) {
 test.describe("Round Over on a short touch screen", () => {
   test.use({ viewport: { width: 320, height: 320 }, hasTouch: true });
 
+  test("Round Over fits landscape embeds without scrolling", async ({ page }) => {
+    await page.goto("/iframe.html?id=screens-multiplayer--round-over&viewMode=story");
+    const result = page.getByRole("dialog", { name: "Round Over" });
+    await expect(result).toBeVisible();
+    for (const [width, height] of [
+      [800, 450],
+      [620, 349],
+      [640, 360],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await expect(result.getByRole("button", { name: "Return to Lobby" })).toBeInViewport({
+        ratio: 1,
+      });
+      expect(await result.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+    }
+  });
+
   test("Ping is hidden on round results", async ({ page }) => {
     await page.goto("/iframe.html?id=screens-multiplayer--round-over&viewMode=story");
     const result = page.getByRole("dialog", { name: "Round Over" });

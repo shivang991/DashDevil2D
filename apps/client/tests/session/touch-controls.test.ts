@@ -137,17 +137,24 @@ test("race lifecycle resets input, suppresses keyboard repeats, and switches con
     act(() =>
       root.render(createElement(RaceView, { connection, state, suspended, onLeave: vi.fn() })),
     );
-  const down = (repeat = false) =>
-    act(() =>
-      document.body.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "w", code: "KeyW", bubbles: true, repeat }),
-      ),
-    );
+  const down = (repeat = false) => {
+    const event = new KeyboardEvent("keydown", {
+      key: "ArrowUp",
+      code: "ArrowUp",
+      bubbles: true,
+      cancelable: true,
+      repeat,
+    });
+    act(() => {
+      document.body.dispatchEvent(event);
+    });
+    return event.defaultPrevented;
+  };
   try {
     render();
-    down();
-    down();
-    down(true);
+    expect(down()).toBe(true);
+    expect(down()).toBe(true);
+    expect(down(true)).toBe(true);
     expect(connection.input.mock.calls).toEqual([[0, 3]]);
     connection.input.mockClear();
     connection.releaseControls.mockClear();
@@ -160,7 +167,7 @@ test("race lifecycle resets input, suppresses keyboard repeats, and switches con
     expect(connection.input.mock.calls).toEqual([[0, 3]]);
     render(true);
     connection.input.mockClear();
-    down();
+    expect(down()).toBe(false);
     expect(connection.input).not.toHaveBeenCalled();
     render();
     expect(connection.input).not.toHaveBeenCalled();

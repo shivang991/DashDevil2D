@@ -21,7 +21,7 @@ async function playRound(page: Page, mode: string, bot: string, recover = false)
   const results = page.getByRole("dialog", { name: "Round Over" });
   await expect(results).toBeVisible({ timeout: 15000 });
   await expect(results.getByRole("list", { name: "Finishing order" })).toContainText(bot);
-  await expect(results.getByText("BOT", { exact: true })).toBeVisible();
+  await expect(results.getByText("Bot", { exact: true })).toBeVisible();
   await results.getByRole("button", { name: "Return to Lobby" }).click();
   await expect(botSeat(page).getByTitle(bot, { exact: true })).toBeVisible();
 }

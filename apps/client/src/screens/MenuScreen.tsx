@@ -53,13 +53,13 @@ export function MenuScreen({
   const authenticated = Boolean(account && !account.mustChangePassword);
   return (
     <div className="flex items-center justify-center w-full home-screen min-h-[var(--app-page-height,100dvh)] bg-neutral-950">
-      <div className="flex flex-col w-full max-w-96 gap-6 p-6 pb-20">
+      <div className="flex flex-col w-full max-w-96 gap-6 p-6 pb-20 landscape:max-lg:grid landscape:max-lg:max-w-2xl! landscape:max-lg:grid-cols-2 landscape:max-lg:items-center landscape:max-lg:gap-y-2! landscape:max-lg:p-3">
         {/* Branding */}
-        <h1 className="flex items-center justify-center py-2">
+        <h1 className="flex items-center justify-center py-2 landscape:max-lg:py-0">
           <img
             src={`${import.meta.env.BASE_URL}images/branding/dash-devil-logo.png`}
             alt="Dash Devil"
-            className="h-auto w-64 max-w-full [image-rendering:pixelated]"
+            className="h-auto w-64 landscape:max-lg:w-44 max-w-full [image-rendering:pixelated]"
           />
         </h1>
 
@@ -156,8 +156,8 @@ export function MenuScreen({
           </>
         )}
         {/* Menu items */}
-        <p className="abyss-label">Choose Your Abyss</p>
-        <div className="menu-list flex flex-col">
+        <p className="abyss-label landscape:max-lg:hidden">Choose Your Abyss</p>
+        <div className="menu-list flex flex-col landscape:max-lg:col-start-2 landscape:max-lg:row-start-1 landscape:max-lg:row-span-4">
           <MenuItem
             icon="long-drive-icon"
             title="Long Drive"

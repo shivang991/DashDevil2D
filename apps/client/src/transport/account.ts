@@ -104,12 +104,22 @@ export type Engagement = Base & {
     newRacers: number;
     returning: number;
     registrations: number;
+    guestRaces: number;
     perRacer: number | null;
   }[];
   retention: { day: number; eligible: number; returned: number }[];
   modes: Record<Mode, number>;
   pvp: number;
   bots: number;
+  guests: {
+    races: number;
+    completed: number;
+    forfeits: number;
+    disconnects: number;
+    winRate: number | null;
+    averageDuration: number | null;
+    modes: Record<Mode, number>;
+  };
   botWinRate: number | null;
   heatmap: { weekday: number; hour: number; races: number }[];
 };

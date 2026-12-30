@@ -11,13 +11,12 @@ import (
 // Immutable work survives room removal/rematches until its transaction succeeds.
 // Only the persistence loop does I/O; gameplay merely appends under mu.
 type historyWrite struct {
-	roomID   uint32
-	roundID  uint32
-	id, mode string
-	started  time.Time
-	accounts [2]int64
-	bots     [2]string
-	final    *accounts.RaceFinal
+	roomID       uint32
+	roundID      uint32
+	id, mode     string
+	started      time.Time
+	participants [2]accounts.RaceParticipant
+	final        *accounts.RaceFinal
 }
 
 func (s *Server) startHistoryLocked(r *room) {
@@ -30,12 +29,12 @@ func (s *Server) startHistoryLocked(r *room) {
 	}
 	for i, seat := range r.seats {
 		if seat.bot {
-			w.bots[i] = seat.name
+			w.participants[i].BotName = seat.name
 		} else {
-			w.accounts[i] = seat.accountID
+			w.participants[i] = accounts.RaceParticipant{AccountID: seat.accountID, Guest: r.guest}
 		}
 	}
-	if w.accounts == [2]int64{} {
+	if !r.guest && w.participants[0].AccountID == 0 && w.participants[1].AccountID == 0 {
 		return
 	}
 	// The random process prefix plus monotonic round counter survives restarts
@@ -72,11 +71,7 @@ func (s *Server) flushHistory() bool {
 		s.mu.Unlock()
 		var err error
 		if w.final == nil {
-			var participants [2]accounts.RaceParticipant
-			for i := range participants {
-				participants[i] = accounts.RaceParticipant{AccountID: w.accounts[i], BotName: w.bots[i]}
-			}
-			err = s.config.Accounts.StartRaceWithParticipants(w.id, w.mode, w.started, participants)
+			err = s.config.Accounts.StartRaceWithParticipants(w.id, w.mode, w.started, w.participants)
 		} else {
 			err = s.config.Accounts.FinishRace(w.id, *w.final)
 		}

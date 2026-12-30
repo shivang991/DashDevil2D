@@ -88,13 +88,14 @@ namespaced round ID, mode, UTC microsecond start/end timestamps, gameplay durati
 authoritative outcome and end reason. `race_participant` identifies each of the two
 seats independently, including two seats owned by one account. `drag_race_result`
 and `road_rage_result` contain only final HP, score and road progress for each seat.
-`race_bot` records the bot seat and its round-start name for signed-in practice.
+`race_bot` records the bot seat and its round-start name for practice.
+`race_guest` marks anonymous guest seats at start, independent of later account deletion.
 Human names come from the current profile. Deleting an account sets its participant
 references to NULL while preserving shared results. Race History reads the signed-in
 player’s completed results via `GET /history` and badges bot opponents.
 
 Only a successfully installed countdown crossing its gameplay start creates a
-record. Cancelled countdowns, guest practice and Long Drive are excluded. Each
+record. Cancelled countdowns and Long Drive are excluded. Each
 recorded rematch gets a new ID. A persistence worker commits the start before simulation advancement, outside
 the gameplay mutex. Active publication and recovery admission wait for that start
 barrier, so recovery cannot overtake a pending departure. Final results and the terminal outcome commit in one

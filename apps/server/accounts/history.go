@@ -21,6 +21,9 @@ const historySchema = `
  CREATE TABLE IF NOT EXISTS race_bot(
  race_id TEXT PRIMARY KEY, seat INTEGER NOT NULL, name TEXT NOT NULL,
  FOREIGN KEY(race_id,seat) REFERENCES race_participant(race_id,seat));
+ CREATE TABLE IF NOT EXISTS race_guest(
+ race_id TEXT PRIMARY KEY, seat INTEGER NOT NULL,
+ FOREIGN KEY(race_id,seat) REFERENCES race_participant(race_id,seat));
  CREATE TABLE IF NOT EXISTS drag_race_result(
  race_id TEXT NOT NULL, seat INTEGER NOT NULL, hp INTEGER NOT NULL, score INTEGER NOT NULL, progress REAL NOT NULL,
  PRIMARY KEY(race_id,seat), FOREIGN KEY(race_id,seat) REFERENCES race_participant(race_id,seat));
@@ -44,6 +47,7 @@ type RaceFinal struct {
 type RaceParticipant struct {
 	AccountID int64
 	BotName   string
+	Guest     bool
 }
 
 func (s *Store) StartRace(id, mode string, at time.Time, accounts [2]int64) error {
@@ -77,6 +81,11 @@ func (s *Store) StartRaceWithParticipants(id, mode string, at time.Time, partici
 	for seat, participant := range participants {
 		if _, err = tx.Exec(`INSERT INTO race_participant(race_id,seat,account_id) VALUES(?,?,(SELECT id FROM accounts WHERE id=?))`, id, seat, participant.AccountID); err != nil {
 			return err
+		}
+		if participant.Guest {
+			if _, err = tx.Exec(`INSERT INTO race_guest(race_id,seat) VALUES(?,?)`, id, seat); err != nil {
+				return err
+			}
 		}
 		if participant.BotName != "" {
 			if _, err = tx.Exec(`INSERT INTO race_bot(race_id,seat,name) VALUES(?,?,?)`, id, seat, participant.BotName); err != nil {

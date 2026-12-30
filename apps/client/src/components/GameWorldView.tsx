@@ -102,7 +102,7 @@ export function GameWorldView({
             </Button>
           </div>
         </header>
-        <div className="flex min-h-0 flex-1 items-center justify-center [container-type:size]">
+        <div className="relative flex min-h-0 flex-1 items-center justify-center [container-type:size]">
           <div
             className="relative aspect-[14/15] max-h-[600px] w-[min(100cqw,calc(100cqh*14/15),560px)] overflow-hidden rounded-xl border border-neutral-600"
             onPointerDown={(event) => {
@@ -138,26 +138,26 @@ export function GameWorldView({
                 onRestart={() => command("reset")}
               />
             )}
-            {ui.gameOverAnimDone && (
-              <div
-                className="game-overlay absolute inset-0 flex overflow-auto bg-black/75 p-3 text-center"
-                role="region"
-                aria-label="Game over"
-              >
-                <div className="m-auto flex shrink-0 flex-col items-center gap-3">
-                  <p className="text-lg text-white">Score: {ui.score}</p>
-                  <Button
-                    variant="multiplayer"
-                    className="compact-action min-h-11"
-                    onClick={() => command("reset")}
-                  >
-                    <RotateCcw aria-hidden="true" />
-                    Restart Game
-                  </Button>
-                </div>
-              </div>
-            )}
           </div>
+          {ui.gameOverAnimDone && (
+            <div
+              className="game-overlay absolute inset-0 flex overflow-auto bg-black/75 p-3 text-center"
+              role="region"
+              aria-label="Game over"
+            >
+              <div className="m-auto flex w-full max-w-xs flex-col items-center gap-3 landscape:max-lg:gap-2">
+                <p className="text-lg text-white">Score: {ui.score}</p>
+                <Button
+                  variant="multiplayer"
+                  className="compact-action min-h-11! max-w-full px-3!"
+                  onClick={() => command("reset")}
+                >
+                  <RotateCcw aria-hidden="true" />
+                  Restart Game
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
         {onControl && (
           <TouchControls disabled={ui.status !== "playing" || ui.paused} onControl={onControl} />

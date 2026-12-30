@@ -86,6 +86,7 @@ function rows(data: AnalyticsData): Cell[][] {
     const at = label(s.at);
     output.push(
       [at, "Races", s.races],
+      [at, "Guest races", s.guestRaces],
       [at, "Active racers", s.active],
       [at, "New racers", s.newRacers],
       [at, "Returning racers", s.returning],
@@ -107,6 +108,14 @@ function rows(data: AnalyticsData): Cell[][] {
     ["Opponent", "PvP", data.pvp],
     ["Opponent", "Bots", data.bots],
     ["Bots", "Human win rate", data.botWinRate],
+    ["Guests", "Total races", data.guests.races],
+    ["Guests", "Completed", data.guests.completed],
+    ["Guests", "Forfeits", data.guests.forfeits],
+    ["Guests", "Disconnects", data.guests.disconnects],
+    ["Guests", "Guest win rate", data.guests.winRate],
+    ["Guests", "Average duration", data.guests.averageDuration],
+    ["Guests", "Drag Race", data.guests.modes["drag-race"]],
+    ["Guests", "Road Rage", data.guests.modes["road-rage"]],
   );
   const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const heat = new Map(data.heatmap.map((h) => [h.weekday * 24 + h.hour, h.races]));

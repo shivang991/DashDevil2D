@@ -67,12 +67,38 @@ test("game over exposes restart and disables pause", async ({ page }) => {
   await page.clock.install();
   await page.goto(`${origin}/long-drive`);
   await expect(page.locator("canvas")).toBeFocused();
+  for (const key of ["ArrowUp", "ArrowLeft", "ArrowRight", " "]) {
+    expect(
+      await page
+        .locator("canvas")
+        .evaluate(
+          (canvas, key) =>
+            canvas.dispatchEvent(
+              new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+            ),
+          key,
+        ),
+    ).toBe(false);
+  }
   await page.clock.runFor(20000);
   const result = page.getByRole("region", { name: "Game over", exact: true });
   await expect(result).toBeVisible();
   await expect(page.getByRole("banner", { name: "App controls" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeDisabled();
   await expect(result.getByRole("button")).toHaveText(["Restart Game"]);
+  for (const [width, height] of [
+    [800, 450],
+    [620, 349],
+    [640, 360],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(result.getByRole("button")).toBeInViewport({ ratio: 1 });
+    expect(
+      await result.evaluate(
+        (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+      ),
+    ).toBe(true);
+  }
   await result.getByRole("button", { name: "Restart Game", exact: true }).click();
   await expect(page.getByRole("status", { name: "Countdown", exact: true })).toHaveText("3");
 });

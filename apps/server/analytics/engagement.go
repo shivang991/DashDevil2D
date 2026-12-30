@@ -1,9 +1,14 @@
 package analytics
 
-import "time"
+import (
+	"time"
+
+	p "github.com/shivang991/DashDevil2D/apps/server/protocol"
+)
 
 type engagementPoint struct {
 	At            int64    `json:"at"`
+	GuestRaces    int      `json:"guestRaces"`
 	Active        int      `json:"active"`
 	Races         int      `json:"races"`
 	New           int      `json:"newRacers"`
@@ -22,7 +27,17 @@ type hourCount struct {
 	Hour    int `json:"hour"`
 	Races   int `json:"races"`
 }
+type guestStats struct {
+	Races           int            `json:"races"`
+	Completed       int            `json:"completed"`
+	Forfeits        int            `json:"forfeits"`
+	Disconnects     int            `json:"disconnects"`
+	WinRate         *float64       `json:"winRate"`
+	AverageDuration *float64       `json:"averageDuration"`
+	Modes           map[string]int `json:"modes"`
+}
 type engagementData struct {
+	Guests guestStats `json:"guests"`
 	base
 	Series     []engagementPoint `json:"series"`
 	Retention  []retention       `json:"retention"`
@@ -55,6 +70,9 @@ func (d dashboard) engagement(s Reader) (engagementData, error) {
 	days := map[int64]map[int64]bool{}
 	heat := [7][24]int{}
 	wins, decided := 0, 0
+	out.Guests.Modes = map[string]int{"drag-race": 0, "road-rage": 0}
+	var guestMetrics metrics
+	guestWins, guestDecided := 0, 0
 	err := history.eachRace(s, time.Time{}, func(r raceSample) {
 		for _, id := range r.seats {
 			if d.users[id].ID != 0 && (first[id].IsZero() || r.at.Before(first[id])) {
@@ -78,6 +96,17 @@ func (d dashboard) engagement(s Reader) (engagementData, error) {
 		}
 		point := &out.Series[d.bucket(r.at)]
 		point.Races++
+		if r.guest {
+			point.GuestRaces++
+			guestMetrics.add(r, nil)
+			out.Guests.Modes[r.mode]++
+			switch r.reason {
+			case reasonKey(p.OutcomeReasonExplicitLeave):
+				out.Guests.Forfeits++
+			case reasonKey(p.OutcomeReasonGraceExpiry), reasonKey(p.OutcomeReasonBothDisconnected):
+				out.Guests.Disconnects++
+			}
+		}
 		for _, id := range r.seats {
 			if d.users[id].ID != 0 {
 				point.racers[id] = true
@@ -91,7 +120,14 @@ func (d dashboard) engagement(s Reader) (engagementData, error) {
 			out.Bots++
 			if r.outcome.Valid && !r.abandoned() {
 				decided++
-				if r.won(1 - r.botSeat) {
+				humanWon := r.won(1 - r.botSeat)
+				if r.guest {
+					guestDecided++
+					if humanWon {
+						guestWins++
+					}
+				}
+				if humanWon {
 					wins++
 				}
 			}
@@ -100,11 +136,16 @@ func (d dashboard) engagement(s Reader) (engagementData, error) {
 	if err != nil {
 		return out, err
 	}
+	guestMetrics.finish()
+	out.Guests.Races = guestMetrics.Races
+	out.Guests.Completed = guestMetrics.normal
+	out.Guests.AverageDuration = guestMetrics.AverageDuration
+	out.Guests.WinRate = ratio(guestWins, guestDecided)
 	out.BotWinRate = ratio(wins, decided)
 	for i := range out.Series {
 		point := &out.Series[i]
 		point.Active = len(point.racers)
-		point.PerRacer = ratio(point.Races, point.Active)
+		point.PerRacer = ratio(point.Races-point.GuestRaces, point.Active)
 		for id := range point.racers {
 			if first[id].Before(d.dates[i]) {
 				point.Returning++

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http/cookiejar"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -418,10 +419,11 @@ func TestRaceHistoryStoresGameplayWinFromAuthority(t *testing.T) {
 }
 
 func TestRaceHistoryTransportBotPractice(t *testing.T) {
-	for _, account := range []string{"signed-in", "guest", "signed-in forfeit"} {
+	for _, account := range []string{"signed-in", "guest", "signed-in forfeit", "guest forfeit"} {
 		t.Run(account, func(t *testing.T) {
 			f := newHistoryFixture(t, p.ModeRoadRage, `{"gameplay":{"timeLimit":1,"tickRate":1,"initialClearDistance":0,"obstacleWeight":0,"emptyWeight":1},"operational":{"simulationLagThreshold":10}}`)
-			if account != "guest" {
+			guest := strings.HasPrefix(account, "guest")
+			if !guest {
 				f.signIn(t)
 			}
 			status, value, _ := admitWithCode(t, f.server, f.client, p.AdmissionRequest{
@@ -443,7 +445,7 @@ func TestRaceHistoryTransportBotPractice(t *testing.T) {
 			f.advance(3 * time.Second)
 			f.state = roomState(t, f.sockets[0], func(r p.RoomState) bool { return r.Phase == p.RoomPhaseActive })
 			result := "loss"
-			if account == "signed-in forfeit" {
+			if strings.HasSuffix(account, "forfeit") {
 				f.seq[0]++
 				roomSend(t, f.sockets[0], admission, f.seq[0], f.state, uint8(p.RoomCommandCodeLeave), uint8(p.ModeRoadRage), 0)
 				f.sockets[0].SetReadDeadline(time.Now().Add(3 * time.Second))
@@ -475,18 +477,19 @@ func TestRaceHistoryTransportBotPractice(t *testing.T) {
 					p.OutcomeResultTie:        "tie",
 				}[outcome.Result]
 			}
-			if account == "guest" {
-				waitHistoryCount(t, f.db, `SELECT COUNT(*) FROM race_history`, 0)
+			waitHistoryCount(t, f.db, `SELECT COUNT(*) FROM race_history WHERE ended_at IS NOT NULL`, 1)
+			if guest {
+				waitHistoryCount(t, f.db, `SELECT COUNT(*) FROM race_guest JOIN race_bot USING(race_id) JOIN race_participant USING(race_id,seat) WHERE race_participant.account_id IS NULL`, 1)
 				f.signIn(t)
 			} else {
-				waitHistoryCount(t, f.db, `SELECT COUNT(*) FROM race_history WHERE ended_at IS NOT NULL`, 1)
+				waitHistoryCount(t, f.db, `SELECT COUNT(*) FROM race_guest`, 0)
 			}
 			status, history, _ := accountRequest(t, f.server, f.client, "GET", "/history", "", origin)
 			if status != 200 {
 				t.Fatalf("history request: %d %v", status, history)
 			}
 			races := history["races"].([]any)
-			if account == "guest" {
+			if guest {
 				if len(races) != 0 {
 					t.Fatalf("guest practice appeared after login: %v", races)
 				}
